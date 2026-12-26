@@ -10,13 +10,17 @@ const synced=course.replace(/^modules\[4\]\.lessons\[0\]\.code = .*;$/m,()=>"mod
 if(synced!==course){fs.writeFileSync(file("course.js"),synced);course=synced;}
 let html=read("index.html");
 html=html.replace('<link rel="stylesheet" href="styles.css">',()=>"<style>\n"+read("styles.css")+"\n</style>");
-html=html.replace('<script src="course.js" defer></script>',"").replace('<script src="app.js" defer></script>',"");
+for(const name of ["course.js","rapid.js","rapid-ui.js","app.js"]){
+ html=html.replace('<script src="'+name+'" defer></script>',"");
+}
 const safe=s=>s.replace(/<\/script/gi,"<\\/script");
-html=html.replace("</body>",()=>"<script>\n"+safe(course)+"\n</script>\n<script>\n"+safe(read("app.js"))+"\n</script>\n</body>");
+html=html.replace("</body>",()=>"<script>\n"+safe(course)+"\n</script>\n<script>\n"+safe(read("rapid.js"))+"\n</script>\n<script>\n"+safe(read("rapid-ui.js"))+"\n</script>\n<script>\n"+safe(read("app.js"))+"\n</script>\n</body>");
 fs.writeFileSync(file("systems-study-lab.html"),html);
 // Export the same notebook as a readable Markdown document.
 const app=read("app.js");
 const exporter=app.slice(app.indexOf("function notesMarkdown(){"),app.indexOf("function downloadNotes(){"));
-const markdown=vm.runInNewContext(course+"\nconst number=n=>String(n).padStart(2,'0');\n"+exporter+"\nnotesMarkdown();");
+const markdown=vm.runInNewContext(course+"\n"+read("rapid.js")+"\nconst number=n=>String(n).padStart(2,'0');\n"+exporter+"\nnotesMarkdown();");
 fs.writeFileSync(file("systems-study-notes.md"),markdown);
-console.log("Built systems-study-lab.html and systems-study-notes.md");
+const rapid=vm.runInNewContext(read("rapid.js")+";rapidMarkdown()");
+fs.writeFileSync(file("rapid-fire-notes.md"),rapid);
+console.log("Built standalone HTML and Markdown notes, including rapid-fire-notes.md");

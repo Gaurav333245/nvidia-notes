@@ -174,6 +174,12 @@ function nav(){
   if(index===-1)b.setAttribute("aria-current","page");
   b.onclick=()=>{open(-1);menu(false)};root.append(b);
  }
+ if(!query||"rapid-fire interview bank".includes(query)||rapidBank.some(x=>(x.q+" "+x.group).toLowerCase().includes(query))){
+  const b=document.createElement("button");b.className="nav-overview"+(index===-2?" active":"");
+  b.textContent="⚡ Rapid-fire interview bank";
+  if(index===-2)b.setAttribute("aria-current","page");
+  b.onclick=()=>{openRapid();menu(false)};root.append(b);
+ }
  let found=0,offset=0;
  modules.forEach((m,mi)=>{
   const entries=m.lessons.map((l,li)=>({l,i:offset+li})).filter(({l})=>!query||(l.title+" "+l.summary+" "+m.title+" "+l.notes.flat().join(" ")).toLowerCase().includes(query));
@@ -193,7 +199,7 @@ function nav(){
   });
   group.append(toggle,list);root.append(group);
  });
- if(query&&!found&&!"role overview".includes(query))root.innerHTML='<p class="empty">No matching lessons.</p>';
+ if(query&&!found&&!"role overview".includes(query)&&!rapidBank.some(x=>(x.q+" "+x.group).toLowerCase().includes(query)))root.innerHTML='<p class="empty">No matching lessons.</p>';
  $("percent").textContent=Math.round(done.size/total*100)+"%";
  $("progressFill").style.width=done.size/total*100+"%";
  $("progressText").textContent=done.size+" of "+total+" lessons completed";
@@ -256,6 +262,7 @@ function overviewBelow(){
  <section class="section"><div class="section-head"><h2>Connect your RF experience</h2></div>
  <div class="bridge">Your National Instruments build and RF-driver work gives you a starting point for tracing interfaces, handling device state and investigating failures. Prepare one real example of a build issue and one driver or kernel issue. Explain the evidence, your contribution and the outcome using details you can share.</div>
  <p class="section-lead">The posting emphasizes validation workloads and diagnostics. Kernel internals support that work. GPU-specific execution and performance are useful areas to build next.</p></section>
+ <section class="section"><div class="info-card"><div class="card-tag">Interview practice</div><h3>Rapid-fire interview bank</h3><p>Practice short answers, follow-up traps and timed mock rounds.</p><button class="text-link" id="goRapid">Open rapid-fire bank →</button></div></section>
  <section class="section"><div class="section-head"><h2>Suggested study plan</h2><button class="secondary" id="exportNotes">Save all notes</button></div>
  <p class="section-lead">A flexible five-week sequence. Spend more time on the topics that feel least familiar.</p>
  <div class="roadmap">${roadmap.map(([week,title,desc])=>`<article class="roadmap-item"><span class="chapter-tag">${week}</span><div><h3>${title}</h3><p>${desc}</p></div></article>`).join("")}</div>
@@ -263,6 +270,7 @@ function overviewBelow(){
  <section class="section">${sourceBox(["role","arch","cuda","pci","validation"])}<p class="section-lead">This is an independent study guide based on the supplied job description. The posting does not specify an interview format or guarantee particular questions.</p></section>`;
  $("below").querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>goTitle(b.dataset.go));
  $("exportNotes").onclick=downloadNotes;
+ $("goRapid").onclick=()=>openRapid();
 }
 function lessonBelow(){
  const l=current(),tabs=[["notes","Study notes"],["code","Code example"],["qa","Interview Q&A"],["lab","Practice"]];
@@ -327,7 +335,7 @@ function notesMarkdown(){
    out+="\n\n#### Practice\n\n"+l.lab+"\n\nRF connection — "+rfBridges[modules.indexOf(m)]+"\n\nReference — "+references[l.source].name+" "+references[l.source].url+"\n\n";
   });
  });
- return out+"## Role source\n\n"+references.role.url+"\n";
+ return out+"## Role source\n\n"+references.role.url+"\n\n"+rapidMarkdown();
 }
 function downloadNotes(){
  const url=URL.createObjectURL(new Blob([notesMarkdown()],{type:"text/markdown;charset=utf-8"}));
@@ -335,7 +343,7 @@ function downloadNotes(){
 }
 function open(i,hash=true){
  if(i< -1||i>=total)return;
- stop();index=i;step=0;tab="notes";
+ stop();stopRapid();document.body.classList.remove("rapid-mode");index=i;step=0;tab="notes";
  if(i>=0)openGroups.add(all[i].module);
  const l=current();
  $("kicker").textContent=i<0?"Target role · JR2030549":modules[l.module].title+" · Lesson "+number(i+1);
@@ -349,6 +357,7 @@ function open(i,hash=true){
  window.scrollTo({top:0,behavior:"instant"});
 }
 function readRoute(){
+ if(location.hash==="#/rapid-fire"){openRapid(false);return}
  const m=location.hash.match(/^#\/lesson\/(\d+)$/);
  const n=m?Number(m[1])-1:-1;open(n>=0&&n<total?n:-1,false);
 }

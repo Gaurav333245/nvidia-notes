@@ -12,6 +12,18 @@ The interactive course contains 30 lessons and 120 animated steps. Each lesson i
 
 Read the complete [study notes](systems-study-notes.md) in Markdown. Start with Role overview for the suggested five-week plan.
 
+## Rapid-fire interview preparation
+
+Open **Rapid-fire interview bank** in the course sidebar. It contains 222 original questions with short answers and follow-up traps across memory, CPU caches, OS, concurrency, C/C++, kernel drivers, PCIe/DMA, GPU architecture, validation and debugging.
+
+Filter by topic or search, reveal answers after speaking aloud, and mark mastered questions. The 90-second mock samples up to ten questions from the current filter and records a self-assessment. Progress stays in the browser.
+
+Read [rapid-fire-notes.md](rapid-fire-notes.md) for the printable text version. The full study notes also include the bank.
+
+### Interview report context
+
+Topic selection draws on public candidate reports for the [PCIe team](https://leetcode.com/discuss/post/8510550/nvidia-interview-experience-senior-syste-vr87/), [system software](https://www.oahelper.in/interview-experience/Mzc5NA), [memory hierarchy](https://www.glassdoor.co.uk/Interview/Define-memory-hierarchy-in-OS-QTN_7841244.htm) and [GPU firmware](https://www.jointaro.com/interviews/companies/nvidia/experiences/systems-software-engineer-bengaluru-october-1-2024-no-offer-neutral-8322faa9/) roles. Reports are anonymous and team dependent. Questions and answers in the bank are original practice material.
+
 ## Run the editable version
 
 From the project directory, run
@@ -53,6 +65,8 @@ The injected run intentionally fails with exit status 1. The build synchronizes 
 | `systems-study-notes.md` | Complete readable notes |
 | `index.html`, `styles.css` | Editable interface |
 | `course.js` | Lessons, references and worked examples |
+| `rapid.js`, `rapid-ui.js` | Rapid-fire questions and practice interface |
+| `rapid-fire-notes.md` | Printable rapid-fire bank |
 | `app.js` | Diagrams, playback, navigation and export |
 | `build.js` | Standalone and Markdown build |
 | `examples/` | Runnable C++ example |
