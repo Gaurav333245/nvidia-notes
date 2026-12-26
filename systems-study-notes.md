@@ -1,0 +1,2197 @@
+# Systems Study Lab
+
+Preparation for NVIDIA System Software Engineer JR2030549.
+
+## Role and priorities
+
+The posting emphasizes C/C++, OS fundamentals, PC architecture, debugging, stress workloads and diagnostics. It asks for 3+ years of related experience and a relevant degree or equivalent experience.
+
+## Suggested plan
+
+- **Week 1 · C/C++ and algorithms** — Pointers, lifetime, bit operations, build tools and search. Write and test small programs.
+- **Week 2 · Operating systems** — Processes, syscalls, scheduling, virtual memory and I/O. Trace a real Linux program.
+- **Week 3 · Architecture and concurrency** — Caches, PCIe, DMA, GPU execution, locks and ordering. Draw ownership and timing diagrams.
+- **Week 4 · Drivers and validation** — Interrupts, lifecycle, stress workloads, memory patterns and diagnostics. Build a mock test harness.
+- **Week 5 · Debugging and rehearsal** — Profile a controlled experiment, write an incident report and complete a mock interview.
+
+## C and low-level foundations
+
+### 01 · Pointers & object lifetime
+
+Trace an address from allocation through ownership and release.
+
+#### Visual walkthrough
+
+1. **Read the declaration** — A pointer holds an address. Its type controls how dereferencing and pointer arithmetic are interpreted. Study cue — Draw the pointer and object as separate boxes.
+2. **Follow the address** — Taking &x produces the address of x. Dereferencing is valid only while the object exists and access is permitted. Study cue — Point the arrow at the live object.
+3. **Assign an owner** — Agree which component releases each allocation. Borrowed pointers must not outlive their owner. Study cue — Ask who owns a buffer passed to a callback.
+4. **End the lifetime** — After free, aliases become dangling. Clear or invalidate handles and synchronize outstanding users before release. Study cue — A null check alone cannot detect a dangling alias.
+
+#### Study notes
+
+**Storage and scope**
+
+A local variable usually has automatic storage duration. Returning its address leaves a dangling pointer after the function returns. Heap allocations survive until freed, subject to ownership rules.
+
+**Pointer arithmetic**
+
+Adding one to a T pointer advances by sizeof(T). One-past-the-end may be formed for an array but cannot be dereferenced.
+
+**Driver connection**
+
+A request buffer can outlive the submitting call. Hold a reference until completion or cancellation has drained all users.
+
+#### Worked example
+
+1. A submit function allocates a 256-byte buffer and queues a callback.
+2. If submit frees the buffer immediately, the callback can access freed memory.
+3. Transfer ownership to the queued request and release it after completion or synchronized cancellation.
+
+#### Code example
+
+```
+#include <stdio.h>
+#include <stdlib.h>
+int main(void) {
+    int *p = malloc(3 * sizeof *p);
+    if (!p) return 1;
+    p[0] = 10; p[1] = 20; p[2] = 30;
+    printf("%d\n", *(p + 1)); /* 20 */
+    free(p);
+    p = NULL;
+    return 0;
+}
+```
+
+#### Interview questions
+
+**Why is returning &local_variable unsafe?**
+
+The automatic object ceases to exist when the function returns. Return a value, use caller-owned storage, or define an allocation and ownership contract.
+
+**Does setting one pointer to NULL fix all aliases?**
+
+No. Other aliases still refer to freed storage. Coordinate lifetime using ownership, references or synchronization.
+
+#### Practice
+
+Compile the example with cc -Wall -Wextra -fsanitize=address,undefined. Then create a second alias and reason about what happens if it is used after free. Run unsafe experiments only in a disposable user-space test.
+
+RF connection — Your RF build experience can help you trace compiler flags, linked objects and reproducible artifacts.
+
+Reference — C++ reference · language and library https://en.cppreference.com/
+
+### 02 · Bits, registers & masks
+
+Decode a status word and reason about safe register updates.
+
+#### Visual walkthrough
+
+1. **Read the word** — A status word packs independent fields into bits. Number bits from the least significant bit, starting at zero. Study cue — Write the value in binary before decoding it.
+2. **Build a mask** — Use an unsigned value of the correct width. For bit 1, 1u << 1 produces 0b0010. Study cue — Highlight the single bit selected by the mask.
+3. **Test the field** — A bitwise AND isolates selected bits. Compare the result with zero to obtain a Boolean test. Study cue — For a field, mask then shift right.
+4. **Respect register semantics** — A read-modify-write can be unsafe for write-one-to-clear or side-effect registers. Follow the hardware specification and use proper MMIO accessors. Study cue — Ask whether writing a one clears a status bit.
+
+#### Study notes
+
+**Common operations**
+
+OR sets bits, AND with a complemented mask clears bits, and XOR toggles bits in ordinary memory. Use parentheses and unsigned operands.
+
+**Field extraction**
+
+For a field at bits 7:4, (v >> 4) & 0xFu extracts four bits. Validate the shift count and field width.
+
+**Hardware caveat**
+
+MMIO registers may have read side effects, reserved bits or write-one-to-clear behavior. Atomic CPU operations on MMIO are generally inappropriate.
+
+#### Worked example
+
+1. For v = 0xB2, binary is 10110010.
+2. Bit 1 is set because v & 0x02 equals 0x02. The high nibble is (v >> 4) & 0xF = 0xB.
+3. If bit 1 is write-one-to-clear, writing the entire read value may clear other pending events.
+
+#### Code example
+
+```
+#include <stdint.h>
+#include <stdio.h>
+int main(void) {
+    uint32_t v = 0xB2u;
+    uint32_t field = (v >> 4) & 0xFu;
+    int ready = (v & (1u << 1)) != 0;
+    printf("field=%u ready=%d\n", (unsigned)field, ready);
+    return 0;
+}
+```
+
+#### Interview questions
+
+**How do you clear bit 3 in a normal integer?**
+
+Use v &= ~(1u << 3), with a sufficiently wide unsigned type.
+
+**Why can read-modify-write be wrong for a status register?**
+
+Reading may have side effects and writing back ones may clear unrelated write-one-to-clear bits. Use the documented operation.
+
+#### Practice
+
+Decode three fields from a simulated RF status word. Add tests for zero, all ones and the maximum field value.
+
+RF connection — Your RF build experience can help you trace compiler flags, linked objects and reproducible artifacts.
+
+Reference — Linux · device I/O accessors https://docs.kernel.org/driver-api/device-io.html
+
+### 03 · Data structures & complexity
+
+Choose a queue or lookup structure based on access patterns.
+
+#### Visual walkthrough
+
+1. **Define the workload** — A driver may receive requests faster than hardware completes them. Identify ordering, capacity and allocation constraints. Study cue — Ask whether FIFO order is actually required.
+2. **Choose storage** — An array-backed ring gives constant-time enqueue and dequeue in a bounded FIFO. Track full and empty states explicitly. Study cue — Draw head and tail before moving either.
+3. **Handle pressure** — When the queue is full, apply backpressure or return an appropriate error. Never overwrite an unconsumed entry. Study cue — Distinguish capacity from average throughput.
+4. **Analyze costs** — A hash table can offer expected constant-time lookup, with collision and memory costs. A balanced tree offers logarithmic ordered lookup. Study cue — State worst-case assumptions in an interview.
+
+#### Study notes
+
+**Ring invariants**
+
+With one empty slot, empty means head == tail and full means next(head) == tail. The usable capacity is N-1.
+
+**Complexity**
+
+Array indexing is O(1), searching an unsorted list is O(n), and balanced-tree lookup is O(log n). Constant factors and cache locality matter.
+
+**Concurrency**
+
+The example is single-threaded. A concurrent ring needs a proven synchronization design and memory ordering appropriate to its producers and consumers.
+
+#### Worked example
+
+1. A four-slot ring with one empty slot holds three requests.
+2. With head = 3 and tail = 0, next(head) = 0, so enqueue must report full.
+3. After consuming slot 0, tail becomes 1 and slot 3 can be filled.
+
+#### Code example
+
+```
+#include <stdio.h>
+#define N 4
+int main(void) {
+    int q[N], head = 0, tail = 0;
+    for (int i = 0; i < 4; ++i) {
+        int next = (head + 1) % N;
+        if (next == tail) { puts("full"); break; }
+        q[head] = i; head = next;
+    }
+    while (tail != head) {
+        printf("%d\n", q[tail]); tail = (tail + 1) % N;
+    }
+    return 0;
+}
+```
+
+#### Interview questions
+
+**Why leave one slot empty?**
+
+It distinguishes full from empty using only head and tail. A count or generation bit is another design.
+
+**What happens under overload?**
+
+Bound the queue and define backpressure, rejection or dropping policy. Consider latency and fairness.
+
+#### Practice
+
+Extend the ring with a dequeue function. Test wraparound, full, empty and repeated reuse.
+
+RF connection — Your RF build experience can help you trace compiler flags, linked objects and reproducible artifacts.
+
+Reference — C++ reference · language and library https://en.cppreference.com/
+
+### 04 · Build, link & debug symbols
+
+Follow C source through compilation, linking and loading.
+
+#### Visual walkthrough
+
+1. **Preprocess source** — Headers and macros are expanded before compilation. Declarations describe interfaces and definitions allocate or implement them. Study cue — Check the preprocessed output when macros surprise you.
+2. **Compile objects** — A compiler produces object code and relocation records. Debug information maps machine code back to source. Study cue — Compare -O0 with -O2 and -g.
+3. **Resolve symbols** — The linker combines objects and libraries. Undefined references indicate missing definitions or linkage mismatches. Study cue — Inspect symbols with nm.
+4. **Load and inspect** — A loader maps segments and resolves dynamic dependencies. Kernel modules have their own build and loading rules, including compatibility checks. Study cue — For a module use the matching kernel build system.
+
+#### Study notes
+
+**Translation units**
+
+Each .c file is compiled separately after preprocessing. A header declaration does not supply a function definition.
+
+**Linkage**
+
+static at file scope gives internal linkage. In C++, extern "C" is often needed for C ABI declarations.
+
+**Debugging optimized code**
+
+Optimization can remove variables and inline functions. Preserve exact build IDs and symbols for the binary under investigation.
+
+#### Worked example
+
+1. main.o refers to twice, while math.o defines it.
+2. Linking only main.o produces an undefined reference. Link both objects to resolve it.
+3. If the crash is in an optimized build, retain the matching binary and debug symbols for the backtrace.
+
+#### Code example
+
+```
+/* main.c */
+#include <stdio.h>
+int twice(int);
+int main(void) { printf("%d\n", twice(7)); }
+/* math.c: int twice(int x) { return x * 2; } */
+/* Build commands are shown in the lab. */
+```
+
+#### Interview questions
+
+**What causes an undefined reference?**
+
+The linker cannot find a matching definition. Check object files, library ordering and language linkage.
+
+**Why keep debug symbols?**
+
+They help map addresses to functions and source lines for the exact binary, including crash dumps.
+
+#### Practice
+
+Create main.c and math.c from the example. Run cc -g -c main.c, cc -g -c math.c, then cc main.o math.o -o demo. Inspect nm on each object and try omitting math.o.
+
+RF connection — Your RF build experience can help you trace compiler flags, linked objects and reproducible artifacts.
+
+Reference — Linux · building external modules https://docs.kernel.org/kbuild/modules.html
+
+### 05 · Algorithms for validation
+
+Select efficient algorithms and explain their complexity and edge cases.
+
+#### Visual walkthrough
+
+1. **Define the input** — State the size, ordering, duplicate behavior and memory constraints of the data. A linear scan works on unsorted input. Study cue — Specify the result for an empty array.
+2. **Sort when useful** — Comparison sorting typically costs O(n log n) with an efficient implementation. Sorting pays off when many ordered queries follow. Study cue — Account for sorting cost and whether order must be preserved.
+3. **Search by halves** — Binary search maintains a half-open interval [lo, hi). Compare the middle value and discard the half that cannot contain the target. Study cue — Compute mid as lo + (hi - lo) / 2.
+4. **Test boundaries** — Check the first, last, missing and duplicate values. State whether the function returns any match or the first match. Study cue — Prove that the search interval shrinks.
+
+#### Study notes
+
+**Complexity**
+
+A linear scan costs O(n). Binary search on a sorted random-access array costs O(log n) per query.
+
+**Invariants**
+
+Maintain a range that contains any possible match. Make progress every iteration and test zero-length input.
+
+**Other structures**
+
+A hash map supports expected O(1) lookup with collision costs. A graph traversal such as BFS can explore dependencies in O(V + E).
+
+#### Worked example
+
+1. Search for 17 in [3, 7, 11, 17, 22] with lo = 0 and hi = 5.
+2. mid = 2 gives 11, so lo becomes 3. mid = 4 gives 22, so hi becomes 4.
+3. mid = 3 gives 17. The interval shrank on each unsuccessful comparison.
+
+#### Code example
+
+```
+#include <stddef.h>
+/* Return n when absent. Array must be sorted. */
+size_t find(const int *a, size_t n, int x) {
+    size_t lo = 0, hi = n;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (a[mid] == x) return mid;
+        if (a[mid] < x) lo = mid + 1;
+        else hi = mid;
+    }
+    return n;
+}
+```
+
+#### Interview questions
+
+**When is binary search worthwhile?**
+
+When data is sorted or repeated searches amortize sorting. Include the cost of maintaining order.
+
+**How do you find a dependency cycle?**
+
+Use depth-first traversal with a recursion-stack marker, or a topological sort that detects remaining vertices. State the graph representation.
+
+#### Practice
+
+Implement lower_bound for a sorted array. Test duplicates and an empty array, then explain the loop invariant and O(log n) cost.
+
+RF connection — Your RF build experience can help you trace compiler flags, linked objects and reproducible artifacts.
+
+Reference — C++ · standard algorithms https://en.cppreference.com/w/cpp/algorithm
+
+### 06 · C++ RAII & ownership
+
+Use scoped resource ownership to make low-level error paths reliable.
+
+#### Visual walkthrough
+
+1. **Acquire a resource** — RAII binds a resource to an object's lifetime. A constructor or factory establishes a valid owner. Study cue — Name the resource and its owner.
+2. **Borrow safely** — Pass a reference or non-owning pointer when the callee does not take ownership. Keep the owner alive for the entire use. Study cue — Distinguish an owning handle from a borrowed view.
+3. **Handle errors** — Automatic objects are destroyed when their scope exits, including during exception unwinding. Use explicit status checks where exceptions are disabled. Study cue — Follow the early-return path.
+4. **Release once** — Move-only owners transfer responsibility without duplicating it. Destructors should not throw. Study cue — Check that asynchronous work finishes before destruction.
+
+#### Study notes
+
+**Unique ownership**
+
+std::unique_ptr owns one object and releases it on destruction. Moving transfers ownership. A raw pointer obtained with get does not extend lifetime.
+
+**Resource wrappers**
+
+File descriptors and other handles can be wrapped in move-only classes with deterministic cleanup. Define invalid states and move behavior carefully.
+
+**Shared ownership**
+
+std::shared_ptr uses reference counting, which can add overhead and cycles. Shared ownership does not make the pointed-to data thread-safe.
+
+#### Worked example
+
+1. A unique_ptr owns an allocated integer and a raw pointer borrows it.
+2. Moving the unique_ptr transfers ownership and leaves the original empty.
+3. The new owner releases the object at scope exit. A borrowed pointer becomes invalid after that release.
+
+#### Code example
+
+```
+#include <memory>
+#include <utility>
+#include <cstdio>
+int main() {
+    auto owner = std::make_unique<int>(42);
+    int *borrowed = owner.get();
+    std::printf("%d\n", *borrowed);
+    auto next = std::move(owner);
+    // owner is empty; next now owns the int.
+    return *next == 42 ? 0 : 1;
+}
+```
+
+#### Interview questions
+
+**What does RAII solve on an early return?**
+
+A fully constructed local owner releases its resource when its scope ends.
+
+**Does shared_ptr make the object thread-safe?**
+
+No. It manages lifetime. Concurrent access to the object's data still needs synchronization.
+
+#### Practice
+
+Implement a move-only wrapper for a Linux file descriptor. Test failed open, move construction and destruction. Explain why copying is disabled.
+
+RF connection — Your RF build experience can help you trace compiler flags, linked objects and reproducible artifacts.
+
+Reference — C++ reference · language and library https://en.cppreference.com/
+
+## Operating systems
+
+### 07 · Processes, threads & syscalls
+
+Understand the user/kernel boundary and how a request reaches a driver.
+
+#### Visual walkthrough
+
+1. **Start in user space** — A process owns a virtual address space and resources. Threads in the process share that address space while keeping separate stacks and execution state. Study cue — Draw two threads inside one process.
+2. **Enter the kernel** — A system call uses an architecture-defined entry mechanism. The kernel validates arguments and performs privileged work. Study cue — Trace read(fd, buf, len) across the boundary.
+3. **Dispatch the operation** — The VFS resolves a file descriptor to operations. For a device file, driver callbacks may handle the request. Study cue — Ask what happens if the descriptor is invalid.
+4. **Return safely** — The kernel returns a result or error. The C library commonly exposes errors through errno. A blocking call may sleep until data is ready. Study cue — Separate a privilege transition from a scheduler context switch.
+
+#### Study notes
+
+**Process versus thread**
+
+A process provides isolation and resource ownership. Threads share code, heap and file descriptors, but each has registers, a stack and scheduling state.
+
+**System calls**
+
+A syscall transfers control to the kernel through a defined interface. The kernel must validate user pointers and permissions before accessing data.
+
+**Context switching**
+
+A scheduler switch saves one task's execution state and restores another. A syscall can return to the same task without switching tasks.
+
+#### Deeper understanding
+
+**What crosses the boundary**
+
+A syscall passes an operation number and arguments through an architecture-specific ABI. The kernel executes on behalf of the calling task. A privilege transition alone does not imply a different task is scheduled.
+
+**Trace a blocking read**
+
+The driver may register a wait and put the task to sleep. An interrupt or worker makes data available and wakes waiters. The read path must recheck its condition after waking.
+
+**Interview cue**
+
+Draw user address space, kernel address space and the device. Explain which validation occurs at each boundary and which operations can sleep.
+
+#### Worked example
+
+1. A diagnostic app calls read on a device descriptor.
+2. The kernel validates the descriptor and user buffer and invokes the relevant operation.
+3. If data is unavailable, the task may sleep. Completion wakes it, and the read can return bytes or an error.
+
+#### Code example
+
+```
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdio.h>
+int main(void) {
+    int fd = open("sample.bin", O_RDONLY);
+    if (fd < 0) { perror("open"); return 1; }
+    char buf[16];
+    ssize_t n = read(fd, buf, sizeof buf);
+    if (n < 0) perror("read");
+    else printf("read %zd bytes\n", n);
+    close(fd); return n < 0;
+}
+```
+
+#### Interview questions
+
+**Is every syscall a context switch?**
+
+No. It changes privilege level. A task switch occurs only if the scheduler selects a different task.
+
+**What must a driver check on user input?**
+
+Validate size, ranges, permissions and user-memory access using the relevant kernel APIs. Treat all user data as untrusted.
+
+#### Practice
+
+On Linux create sample.bin, compile the example and run strace -e openat,read,close ./demo. Identify library startup calls and your own read.
+
+RF connection — Think of an RF acquisition request crossing the application and driver boundary. Map ownership and wakeups explicitly.
+
+Reference — Linux · system call reference https://man7.org/linux/man-pages/man2/syscalls.2.html
+
+### 08 · Scheduling & latency
+
+Explain runnable tasks, blocking and timing under load.
+
+#### Visual walkthrough
+
+1. **Queue runnable work** — Runnable tasks can execute when a CPU is available. The scheduler selects among eligible tasks using its scheduling policy. Study cue — Mark which tasks are eligible to run.
+2. **Run a task** — A task executes until it blocks, is preempted, yields or finishes. CPU affinity can restrict where it runs. Study cue — Separate wall-clock time from CPU time.
+3. **Block on an event** — A task waiting for I/O can sleep. The CPU can run other work during the wait. Study cue — Notice the gap between issuing I/O and completion.
+4. **Wake and measure** — Completion makes a task runnable. It may still wait for CPU time. Measure wakeup-to-run delay and tail latency. Study cue — Investigate p99 latency under competing load.
+
+#### Study notes
+
+**State model**
+
+Running, runnable and sleeping are distinct. A sleeping task does not consume CPU while waiting, and wakeup does not guarantee immediate execution.
+
+**Throughput and latency**
+
+Batching can improve throughput while increasing per-request delay. Measure distributions and deadlines alongside average rate.
+
+**Real-time considerations**
+
+Priority and affinity affect interference. A high-priority task waiting on a lower-priority lock holder can suffer priority inversion.
+
+#### Deeper understanding
+
+**Account for time**
+
+End-to-end latency includes execution, queueing, I/O and wakeup delay. CPU time excludes most waiting. Record monotonic timestamps at submission, completion and resumption.
+
+**Investigate a long tail**
+
+If the median is stable but p99 rises, inspect contention, CPU affinity, interrupt load, page faults and queue depth. Compare traces under the same workload.
+
+**Priority inversion**
+
+A high-priority task can wait for a lock held by a low-priority task while medium-priority work runs. Priority inheritance can help for supported locks.
+
+#### Worked example
+
+1. A request starts at 0 ms and I/O completes at 4 ms.
+2. The task becomes runnable at 4 ms but runs at 6 ms. Wakeup-to-run delay is 2 ms.
+3. If processing ends at 7 ms, end-to-end latency is 7 ms. Measure many samples for tail behavior.
+
+#### Code example
+
+```
+#include <stdio.h>
+#include <time.h>
+int main(void) {
+    struct timespec a, b, delay = {0, 10000000};
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    nanosleep(&delay, NULL);
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    double ms = (b.tv_sec-a.tv_sec)*1000.0
+              + (b.tv_nsec-a.tv_nsec)/1e6;
+    printf("elapsed %.3f ms\n", ms);
+    return 0;
+}
+```
+
+#### Interview questions
+
+**Why can a 10 ms sleep last longer?**
+
+The timer makes the task eligible after the delay, but scheduling and system load can postpone execution. Signals can also interrupt sleep.
+
+**How do you distinguish CPU saturation from I/O wait?**
+
+Inspect CPU utilization, runnable queues, blocked tasks and scheduling traces. Correlate request timestamps with I/O completion.
+
+#### Practice
+
+Measure 100 sleeps on Linux and report median and p99. Compare idle and moderately loaded conditions. Handle interrupted sleeps in a production benchmark.
+
+RF connection — Think of an RF acquisition request crossing the application and driver boundary. Map ownership and wakeups explicitly.
+
+Reference — Linux · system call reference https://man7.org/linux/man-pages/man2/syscalls.2.html
+
+### 09 · Virtual memory & page faults
+
+Translate virtual addresses and explain faults, isolation and memory pressure.
+
+#### Visual walkthrough
+
+1. **Split the address** — Virtual addresses contain a virtual page number and an offset. Page size determines the number of offset bits. Study cue — With 4 KiB pages, the offset uses 12 bits.
+2. **Check the TLB** — The translation lookaside buffer caches recent translations. A miss may trigger a hardware or software page-table walk. Study cue — A TLB miss is not automatically a page fault.
+3. **Check permissions** — Page-table entries describe mappings and access permissions. An absent or disallowed mapping may cause a fault. Study cue — Differentiate demand paging from invalid access.
+4. **Resolve or signal** — The OS may allocate a page, load data or perform copy-on-write. An invalid user access can result in a signal. Study cue — A minor fault can be resolved without storage I/O.
+
+#### Study notes
+
+**Address calculation**
+
+For a 4 KiB page, VA 0x12345 has page number 0x12 and offset 0x345. If mapped to frame 0xAB, the physical address is 0xAB345.
+
+**Demand paging**
+
+mmap can reserve virtual space before physical pages are populated. First touch may fault and allocate a page.
+
+**Driver memory**
+
+A user virtual address is not a device DMA address. Pinning and mapping APIs have lifetime and accounting requirements.
+
+#### Deeper understanding
+
+**Translation versus caching**
+
+The MMU translates virtual addresses using page tables, often through a TLB hit. Data caches hold data lines and are a separate mechanism. A TLB miss can be resolved without an OS page fault.
+
+**Protection and sharing**
+
+Page table entries encode permissions. Multiple virtual mappings can refer to the same physical page. Copy-on-write lets processes share pages until a write requires a private copy.
+
+**Practical diagnosis**
+
+A rising resident set can reflect touched pages or caches. Inspect mapping sizes, resident memory and fault counts before concluding there is a leak.
+
+#### Worked example
+
+1. With 4 KiB pages, split 0x12345 into page 0x12 and offset 0x345.
+2. A page table mapping to frame 0xAB yields physical address 0xAB345.
+3. A missing translation may be resolved by the OS; an invalid access may produce SIGSEGV.
+
+#### Code example
+
+```
+#include <sys/mman.h>
+#include <stdio.h>
+#include <unistd.h>
+int main(void) {
+    size_t n = (size_t)sysconf(_SC_PAGESIZE);
+    char *p = mmap(NULL, n, PROT_READ|PROT_WRITE,
+                   MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) return 1;
+    p[0] = 42; printf("%d\n", p[0]);
+    return munmap(p, n) != 0;
+}
+```
+
+#### Interview questions
+
+**What is the difference between a TLB miss and a page fault?**
+
+A TLB miss requires translation lookup. A page fault is an exception caused by a missing or disallowed mapping or another condition requiring OS handling.
+
+**What is copy-on-write?**
+
+Processes can initially share read-only mappings. A write fault causes a private copy when needed.
+
+#### Practice
+
+On Linux compile with cc -D_GNU_SOURCE. Use /usr/bin/time -v to inspect page faults while touching one page at a time in a larger mapping.
+
+RF connection — Think of an RF acquisition request crossing the application and driver boundary. Map ownership and wakeups explicitly.
+
+Reference — Linux · memory management concepts https://docs.kernel.org/admin-guide/mm/concepts.html
+
+### 10 · Files, I/O & device interfaces
+
+Connect file descriptors, buffering and asynchronous I/O to a diagnostic tool.
+
+#### Visual walkthrough
+
+1. **Open a handle** — open returns a file descriptor indexing the process descriptor table. The underlying open file description holds state such as the file offset. Study cue — Remember that dup can share an open file description.
+2. **Call an operation** — read and write use the file operations interface. A driver may implement ioctl for device-specific control. Study cue — Define a clear ABI with fixed-width fields and versioning.
+3. **Wait or poll** — Blocking I/O can sleep until ready. Nonblocking operations can return EAGAIN. poll or epoll can report readiness when supported. Study cue — Readiness does not guarantee a full transfer.
+4. **Close and release** — Closing releases a descriptor. Other references or in-flight work may keep the underlying object alive. Study cue — Trace cleanup on every error path.
+
+#### Study notes
+
+**Partial transfers**
+
+A successful read or write may transfer fewer bytes than requested. Loop appropriately and handle EOF and EINTR.
+
+**ioctl contracts**
+
+Use a stable command definition and validate sizes and user pointers. Compatibility between 32-bit and 64-bit callers can matter.
+
+**Event loops**
+
+poll reports readiness for supported descriptors. A readiness notification can race with another consumer, so nonblocking handling is useful.
+
+#### Worked example
+
+1. A tool requests 100 bytes but read returns 40.
+2. Advance the buffer by 40 and request the remaining 60. Handle EOF and EINTR separately.
+3. For a nonblocking descriptor, wait for readiness after EAGAIN according to the interface.
+
+#### Code example
+
+```
+#include <unistd.h>
+#include <errno.h>
+/* Read up to n bytes. Return bytes read or -1 on error. */
+ssize_t read_full(int fd, char *buf, size_t n) {
+    size_t done = 0;
+    while (done < n) {
+        ssize_t r = read(fd, buf + done, n - done);
+        if (r > 0) { done += (size_t)r; continue; }
+        if (r == 0) break;
+        if (errno == EINTR) continue;
+        return -1;
+    }
+    return (ssize_t)done;
+}
+```
+
+#### Interview questions
+
+**What does EAGAIN mean?**
+
+For a nonblocking operation, the resource is temporarily unavailable. Wait for readiness or retry according to the interface.
+
+**Why version an ioctl structure?**
+
+A stable ABI must let old and new applications interpret fields consistently. Define sizes, reserved fields and compatibility rules.
+
+#### Practice
+
+Build a user-space file reader that handles short reads. Test empty files, interrupted calls where practical, and a missing file.
+
+RF connection — Think of an RF acquisition request crossing the application and driver boundary. Map ownership and wakeups explicitly.
+
+Reference — Linux · system call reference https://man7.org/linux/man-pages/man2/syscalls.2.html
+
+## PC & GPU architecture
+
+### 11 · PC architecture & topology
+
+Build a mental map of a modern host with CPU, memory and GPU endpoints.
+
+#### Visual walkthrough
+
+1. **Locate the CPU** — CPU cores execute instructions with private architectural state and caches. The MMU translates virtual addresses. Study cue — Identify the host CPU and its memory domain.
+2. **Find host memory** — The memory controller connects the CPU to DRAM. On NUMA systems, a core may access remote memory through an interconnect. Study cue — Draw local and remote memory paths.
+3. **Trace PCIe traffic** — A root complex connects the host hierarchy to PCIe endpoints, possibly through switches. A GPU can transfer data with DMA. Study cue — Check negotiated link width and speed.
+4. **Locate device memory** — A discrete GPU commonly has its own device memory. Unified virtual addressing does not make all memory equally fast or physically shared. Study cue — Compare host transfers with device-local access.
+
+#### Study notes
+
+**Topology**
+
+A system may contain multiple sockets, PCIe switches and GPUs. Placement affects latency and bandwidth.
+
+**Bandwidth estimate**
+
+A PCIe 4.0 x16 link has roughly 31.5 GB/s theoretical payload-bit capacity per direction after 128b/130b encoding, before protocol overhead.
+
+**Practical inspection**
+
+Use lscpu, numactl --hardware and lspci -t where available. Map device locality before drawing performance conclusions.
+
+#### Deeper understanding
+
+**Follow a transfer**
+
+A discrete GPU connected over PCIe can read or write mapped host buffers using DMA. The path may traverse a root complex and switches. Local device memory has a different bandwidth and latency profile.
+
+**Estimate a ceiling**
+
+PCIe 4.0 uses 16 GT/s per lane. With 128b/130b encoding, x16 gives roughly 31.5 GB/s per direction before transaction overhead. Measure achieved bandwidth and verify negotiated link width.
+
+**Topology matters**
+
+On a multi-socket host, remote NUMA placement can add traffic. Compare local and remote allocations while holding transfer size and concurrency constant.
+
+#### Worked example
+
+1. A GPU sits behind a PCIe switch connected to CPU socket 0.
+2. A host buffer allocated on socket 1 may require remote traffic to reach that GPU.
+3. Compare local and remote placement with the same transfer size and report the measured bandwidth.
+
+#### Code example
+
+```
+/* Read-only Linux inspection commands */
+/* lscpu */
+/* lspci -t */
+/* numactl --hardware */
+/* nvidia-smi topo -m   (NVIDIA system, if available) */
+```
+
+#### Interview questions
+
+**What is NUMA?**
+
+Memory access cost depends on the relationship between a CPU and the memory node. Placement and affinity can matter.
+
+**Why might PCIe throughput be below the link rate?**
+
+Encoding, protocol overhead, transfer sizes, contention and host or device limits reduce achieved throughput.
+
+#### Practice
+
+Sketch a CPU, two memory nodes and two GPUs. On an available Linux machine inspect topology with read-only tools and compare the observed paths.
+
+RF connection — Compare host-to-device transfers and latency in an RF instrument with the same concepts in a GPU system. Verify the actual topology.
+
+Reference — NVIDIA · open GPU kernel modules https://github.com/NVIDIA/open-gpu-kernel-modules
+
+### 12 · CPU caches & locality
+
+Reason about cache lines, coherence, memory bandwidth and false sharing.
+
+#### Visual walkthrough
+
+1. **Start near the core** — Registers hold current operands. Cache hierarchies reduce average access latency by retaining recently used lines. Study cue — Think in cache lines rather than individual bytes.
+2. **Exploit locality** — Sequential accesses often reuse a fetched line and enable prefetching. Random accesses can defeat locality. Study cue — Compare row-major and column-major traversal.
+3. **Understand coherence** — Coherence coordinates cached copies of a line across cores. Independent variables on one line can cause ownership traffic. Study cue — False sharing can slow threads that never share a variable.
+4. **Measure the bottleneck** — A workload may be limited by compute, cache misses or memory bandwidth. Use counters and controlled experiments. Study cue — Change one variable and compare repeated runs.
+
+#### Study notes
+
+**Cache line**
+
+Many current CPUs use 64-byte lines, but verify the target. Cache capacity, associativity and prefetching vary by architecture.
+
+**Coherence and consistency**
+
+Coherence concerns a location or cache line. Memory consistency defines ordering across operations and requires separate reasoning.
+
+**NUMA**
+
+On multi-socket systems, memory access cost depends on placement. First-touch policy and CPU affinity can affect results.
+
+#### Deeper understanding
+
+**A simple calculation**
+
+A 64-byte line holds sixteen 4-byte values. A contiguous scan can reuse the line for the next fifteen values. Confirm the target line size and access pattern.
+
+**False sharing**
+
+Two threads updating different counters on the same coherence line can invalidate each other's cached copies. Padding or per-thread aggregation can reduce traffic.
+
+**Measure carefully**
+
+Use repeated runs, fixed input size and the same compiler options. Compare cycles, cache misses and bandwidth where counters are available.
+
+#### Worked example
+
+1. A row-major 1024 by 1024 array stores adjacent columns next to each other.
+2. A row-wise inner loop touches nearby values; a column-wise loop strides by an entire row.
+3. Measure both with identical compiler flags and verify equal results before interpreting cache counters.
+
+#### Code example
+
+```
+#include <stddef.h>
+/* Row-major storage: contiguous inner loop. */
+double sum_rows(const double *a, size_t rows, size_t cols) {
+    double sum = 0;
+    for (size_t r = 0; r < rows; ++r)
+        for (size_t c = 0; c < cols; ++c)
+            sum += a[r * cols + c];
+    return sum;
+}
+```
+
+#### Interview questions
+
+**What is false sharing?**
+
+Two cores modify different data on the same coherence line, causing invalidation traffic. Separate frequently written data or change access patterns.
+
+**Why can a sequential scan be faster?**
+
+It uses spatial locality and often benefits from prefetching. Measure with realistic data sizes.
+
+#### Practice
+
+Benchmark row-wise and column-wise sums on a large matrix. Use perf stat on Linux if permitted and report median time with array dimensions.
+
+RF connection — Compare host-to-device transfers and latency in an RF instrument with the same concepts in a GPU system. Verify the actual topology.
+
+Reference — NVIDIA · open GPU kernel modules https://github.com/NVIDIA/open-gpu-kernel-modules
+
+### 13 · PCIe, BARs & MMIO
+
+Map the path from a host driver to a device register.
+
+#### Visual walkthrough
+
+1. **Discover the device** — PCI enumeration identifies functions and their resources. BARs describe address apertures assigned by platform software. Study cue — Identify vendor and device IDs with lspci on Linux.
+2. **Map a resource** — A driver claims the appropriate resource and maps it using kernel APIs. A BAR address is not automatically a usable CPU pointer. Study cue — Distinguish bus address from CPU virtual address.
+3. **Access a register** — Use documented accessors such as readl and writel for appropriate MMIO mappings. Width, endianness and ordering matter. Study cue — Check the register specification before writing.
+4. **Observe completion** — PCIe writes may be posted. A documented safe readback can be needed to ensure a write has reached the device. Completion of the device operation is a separate event. Study cue — Do not assume a returned write means work finished.
+
+#### Study notes
+
+**PCIe topology**
+
+Endpoints connect through root complexes and possibly switches. Link width and generation influence throughput; transactions have overhead.
+
+**BARs and MMIO**
+
+A BAR describes a device address window. Linux PCI helpers manage resource discovery and mapping. Never dereference raw BAR values as ordinary RAM.
+
+**Ordering**
+
+MMIO accessors and barriers have architecture-specific guarantees. Device documentation governs safe reads, posted writes and polling.
+
+#### Deeper understanding
+
+**Register protocol**
+
+A device register may be read-only, write-only, clear-on-read or write-one-to-clear. The hardware specification determines safe access width and whether a readback is safe.
+
+**Posted writes**
+
+A posted write can be buffered along the path. A documented read from the device can flush posted writes on relevant platforms. Device execution may still be in progress.
+
+**Build a timeout**
+
+When polling a status bit, use a bounded deadline and appropriate sleep or delay for the context. Record the last status and transition to a defined recovery path.
+
+#### Worked example
+
+1. A PCI function exposes a BAR for a control register window.
+2. The driver maps the resource and writes a documented doorbell using the appropriate accessor.
+3. A safe documented readback may flush a posted write. Poll or wait for the separate completion signal.
+
+#### Code example
+
+```
+/* Read-only Linux inspection commands */
+/* lspci -nn */
+/* lspci -vv -s 01:00.0 */
+/* Replace the example BDF with your device address. */
+```
+
+#### Interview questions
+
+**What is a BAR?**
+
+A Base Address Register describes a PCI resource aperture, commonly MMIO. The OS assigns and manages the resource.
+
+**Why might a readback be needed?**
+
+A posted write may still be in transit. A suitable documented read can flush the path; it does not prove the device finished its operation.
+
+#### Practice
+
+On a Linux host, use lspci -nn and lspci -vv -s <BDF> for an owned device. Identify BARs, link width and speed. Avoid raw register writes.
+
+RF connection — Compare host-to-device transfers and latency in an RF instrument with the same concepts in a GPU system. Verify the actual topology.
+
+Reference — Linux · PCI driver guide https://docs.kernel.org/PCI/pci.html
+
+### 14 · DMA & IOMMU
+
+Follow a buffer from CPU memory to device access and back.
+
+#### Visual walkthrough
+
+1. **Allocate a buffer** — The CPU accesses memory through virtual addresses. The allocation must satisfy the DMA API and device constraints. Study cue — Do not hand a CPU pointer directly to hardware.
+2. **Map for DMA** — The DMA API returns a device-visible DMA address. An IOMMU may translate it to physical memory and enforce access permissions. Study cue — Track direction, length and mapping errors.
+3. **Transfer ownership** — For streaming mappings, obey the API's CPU/device ownership and synchronization rules. Coherent mappings still require ordering for shared descriptors. Study cue — Ask which side is allowed to touch the buffer now.
+4. **Complete and release** — Wait for the device to finish or safely stop it, then unmap and free in the correct order. An early free can corrupt memory. Study cue — A timeout alone does not prove DMA stopped.
+
+#### Study notes
+
+**Three address spaces**
+
+CPU virtual, CPU physical and device DMA addresses can differ. Use dma_addr_t and the DMA API to obtain device-visible addresses.
+
+**Coherent versus streaming**
+
+Coherent allocations support shared visibility but do not eliminate ordering requirements. Streaming mappings may require explicit sync operations when ownership changes.
+
+**IOMMU**
+
+An IOMMU translates and restricts device accesses. Mapping lifetime, permissions and invalidation must be managed through the platform APIs.
+
+#### Deeper understanding
+
+**Streaming mappings**
+
+Map with the correct direction and check for errors. If a mapping is reused, follow the DMA API's sync rules when ownership changes. Unmap only after the device has stopped using it.
+
+**Descriptor publication**
+
+A coherent descriptor buffer can still require ordering before setting an ownership bit or ringing a doorbell. Follow the Linux DMA barrier and device MMIO rules for the specific protocol.
+
+**Isolation**
+
+An IOMMU can limit which pages a device may access. It does not automatically make a stale descriptor or premature unmap safe.
+
+#### Worked example
+
+1. A driver maps a 4 KiB receive buffer with DMA_FROM_DEVICE.
+2. The returned DMA address is programmed into the device descriptor. The device owns the transfer.
+3. After confirmed completion, synchronize or unmap as required before CPU access and release.
+
+#### Code example
+
+```
+/* Linux kernel pseudocode: error handling abbreviated. */
+dma_addr_t dma = dma_map_single(dev, buf, len, DMA_TO_DEVICE);
+if (dma_mapping_error(dev, dma)) return -EIO;
+/* Submit dma to hardware using the documented protocol. */
+/* Wait for completion or safely quiesce the device. */
+dma_unmap_single(dev, dma, len, DMA_TO_DEVICE);
+```
+
+#### Interview questions
+
+**Can a DMA address be cast from a CPU pointer?**
+
+No. Use the DMA mapping API. The IOMMU and platform may assign a different address.
+
+**What is dangerous about freeing after a timeout?**
+
+The device may still access the buffer. Quiesce or reset it and verify completion before unmapping and freeing.
+
+#### Practice
+
+Draw ownership for a receive buffer. Write a cleanup checklist for success, mapping failure, timeout and device removal.
+
+RF connection — Compare host-to-device transfers and latency in an RF instrument with the same concepts in a GPU system. Verify the actual topology.
+
+Reference — Linux · DMA mapping guide https://docs.kernel.org/core-api/dma-api-howto.html
+
+### 15 · GPU execution & memory
+
+Understand the execution model behind compute stress workloads.
+
+#### Visual walkthrough
+
+1. **Launch a grid** — A CUDA kernel launch creates a grid of thread blocks. Each block contains threads with unique indices. Study cue — Map one array element to one logical thread.
+2. **Schedule blocks** — Blocks are assigned to streaming multiprocessors subject to resource limits. Threads are grouped into warps for execution. Study cue — A warp on NVIDIA GPUs contains 32 threads.
+3. **Use memory levels** — Registers are per-thread; shared memory is shared within a block; global memory is visible across the device. Synchronization scope matters. Study cue — Consider coalesced global accesses by neighboring lanes.
+4. **Check results** — A validation workload compares output with an independent reference. Track launch and execution errors, including asynchronous failures. Study cue — Vary sizes around warp and block boundaries.
+
+#### Study notes
+
+**SIMT**
+
+Threads execute in warps. Divergent branches can reduce efficiency when lanes take different paths. Independent thread scheduling does not remove synchronization requirements.
+
+**Memory behavior**
+
+Coalescing combines suitably aligned accesses. Shared-memory bank conflicts and excessive register use can limit performance.
+
+**Validation**
+
+Test irregular lengths, alignment and edge values. Synchronize or use events appropriately before reading results and timing asynchronous work.
+
+#### Deeper understanding
+
+**Index a vector**
+
+For a one-dimensional launch, i = blockIdx.x * blockDim.x + threadIdx.x. Round the grid size up and guard i < n. For 257 elements with 256 threads per block, the second block has one valid element.
+
+**Execution resources**
+
+Streaming multiprocessors schedule warps subject to register, shared-memory and block limits. Higher occupancy alone does not guarantee better performance.
+
+**Check asynchronous errors**
+
+Check launch errors, then synchronize at the intended boundary and check the result. Timing with a CPU clock around only the launch mostly measures submission overhead.
+
+#### Worked example
+
+1. A vector has 257 elements and a block size of 256.
+2. Two blocks launch. The second block has one valid element, so guard i < n.
+3. Synchronize appropriately, check errors and compare all 257 outputs to the CPU reference.
+
+#### Code example
+
+```
+/* CUDA example: compile with nvcc on a CUDA system. */
+__global__ void add(const float *a, const float *b, float *c, int n) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) c[i] = a[i] + b[i];
+}
+/* Launch with ceil(n / 256) blocks, for n > 0. */
+/* add<<<(n + 255) / 256, 256>>>(a, b, c, n); */
+/* Check cudaGetLastError and cudaDeviceSynchronize. */
+```
+
+#### Interview questions
+
+**What is a warp?**
+
+A group of 32 threads scheduled together on NVIDIA GPUs. Divergence and active masks affect execution.
+
+**Does a kernel launch finish before the host continues?**
+
+Ordinary launches are asynchronous with respect to the host. Use appropriate synchronization and check errors before consuming results.
+
+#### Practice
+
+On a CUDA-capable machine, implement vector add with lengths 1, 31, 32, 33 and 257. Compare to a CPU reference and run Compute Sanitizer memcheck.
+
+RF connection — Compare host-to-device transfers and latency in an RF instrument with the same concepts in a GPU system. Verify the actual topology.
+
+Reference — NVIDIA · CUDA programming guide https://docs.nvidia.com/cuda/cuda-programming-guide/
+
+## Concurrency & Linux drivers
+
+### 16 · Race conditions & atomics
+
+Watch two workers lose an update and repair the shared counter.
+
+#### Visual walkthrough
+
+1. **Read the shared value** — Two workers can both read 5 before either writes. Increment is conceptually a read, compute and write sequence. Study cue — Record each worker's local value.
+2. **Interleave writes** — Both workers write 6. One increment is lost. In C and C++, unsynchronized conflicting non-atomic accesses can be undefined behavior. Study cue — A race can exist even on a single preemptive CPU.
+3. **Protect the operation** — A mutex around the entire read-modify-write sequence serializes updates. A suitable atomic fetch-add also makes the increment indivisible. Study cue — Choose a lock when an invariant spans multiple fields.
+4. **Verify the invariant** — After two successful increments, the expected result is 7. Stress tests help expose bugs, but passing tests do not prove race freedom. Study cue — Use ThreadSanitizer for supported user-space programs.
+
+#### Study notes
+
+**Data race**
+
+Conflicting accesses to the same memory location, at least one a write, without required synchronization can be undefined behavior in C/C++.
+
+**Atomicity**
+
+An atomic fetch-add protects one read-modify-write operation. It does not automatically protect a larger multi-field invariant.
+
+**Reproduction**
+
+Record inputs, thread counts and scheduling conditions. Use controlled barriers in tests to force relevant interleavings.
+
+#### Deeper understanding
+
+**Interleaving example**
+
+A reads 5, B reads 5, A writes 6, B writes 6. This illustrates a lost update. In C++ an actual unsynchronized non-atomic data race is undefined behavior.
+
+**Choose the invariant**
+
+A fetch-add can protect a single counter. If updating the counter must also update a queue, use synchronization that protects the whole invariant.
+
+**Test limits**
+
+ThreadSanitizer can detect many user-space races in instrumented runs. A clean run cannot establish correctness for every interleaving.
+
+#### Worked example
+
+1. The shared counter starts at 5. Worker A and B each read 5.
+2. Both compute 6 and write it back. The final value is 6 in this illustrative interleaving.
+3. A properly synchronized fetch-add makes both increments count, giving 7.
+
+#### Code example
+
+```
+#include <atomic>
+#include <thread>
+#include <cstdio>
+int main() {
+    std::atomic<int> count{5};
+    auto work = [&] { count.fetch_add(1, std::memory_order_relaxed); };
+    std::thread a(work), b(work);
+    a.join(); b.join();
+    std::printf("%d\n", count.load()); /* 7 */
+}
+```
+
+#### Interview questions
+
+**Is volatile an atomic synchronization mechanism?**
+
+No. C/C++ volatile does not make shared operations atomic or establish inter-thread happens-before.
+
+**When is relaxed atomic increment sufficient?**
+
+When only the counter value matters and no other data is published through it. Lifetime and other invariants still need synchronization.
+
+#### Practice
+
+Compile with c++ -std=c++17 -pthread. Replace the counter with a mutex-protected pair of fields and check their invariant.
+
+RF connection — Use a familiar RF driver request or interrupt as a starting point. State which details depend on the device and Linux context.
+
+Reference — C++ · atomic memory ordering https://en.cppreference.com/w/cpp/atomic/memory_order
+
+### 17 · Condition variables & queues
+
+Understand how a worker sleeps until a request arrives and avoids missed wakeups.
+
+#### Visual walkthrough
+
+1. **Protect the queue** — A mutex protects the queue and its predicate. The producer changes the predicate while holding the mutex. Study cue — Identify the shared state and lock.
+2. **Wait on a predicate** — A condition-variable wait atomically releases the mutex while sleeping and reacquires it before returning. Study cue — The predicate is checked while holding the mutex.
+3. **Notify a waiter** — After enqueueing, the producer notifies a waiter. Wakeups can be spurious, so the consumer must recheck the condition. Study cue — A notification is not stored as a queued item.
+4. **Shut down cleanly** — Set a stopping flag under the same lock and notify all waiters. Join workers before destroying the queue. Study cue — Include shutdown in the wait predicate.
+
+#### Study notes
+
+**Predicate loop**
+
+Use cv.wait(lock, predicate) to recheck shared state after every wakeup. The predicate must be evaluated under the associated mutex.
+
+**Missed wakeups**
+
+A notification without durable state can be missed if no thread is waiting. The protected queue or flag records the condition.
+
+**Shutdown**
+
+Decide whether to drain pending work or discard it. Set the stop flag under lock, notify all and join every worker.
+
+#### Worked example
+
+1. A worker waits while the queue is empty, releasing the mutex during the wait.
+2. A producer locks the mutex, pushes 7, unlocks and notifies.
+3. The worker reacquires the mutex, checks the predicate and pops 7.
+
+#### Code example
+
+```
+#include <condition_variable>
+#include <mutex>
+#include <queue>
+#include <thread>
+#include <cstdio>
+int main() {
+    std::mutex m; std::condition_variable cv;
+    std::queue<int> q; bool stop = false;
+    std::thread worker([&] {
+        std::unique_lock<std::mutex> lock(m);
+        cv.wait(lock, [&] { return stop || !q.empty(); });
+        if (!q.empty()) { std::printf("%d\n", q.front()); q.pop(); }
+    });
+    { std::lock_guard<std::mutex> lock(m); q.push(7); }
+    cv.notify_one(); worker.join();
+}
+```
+
+#### Interview questions
+
+**Why use a predicate with wait?**
+
+Wakeups may be spurious, and another consumer may take the work first. Recheck the state while holding the mutex.
+
+**How do you stop an idle worker?**
+
+Set a stop flag under the mutex, notify all and join the worker before destroying shared state.
+
+#### Practice
+
+Extend the one-shot example into a worker loop with a stop flag. Test shutdown with an empty queue and with pending work.
+
+RF connection — Use a familiar RF driver request or interrupt as a starting point. State which details depend on the device and Linux context.
+
+Reference — C++ · atomic memory ordering https://en.cppreference.com/w/cpp/atomic/memory_order
+
+### 18 · Locks, deadlocks & context
+
+Select a synchronization primitive from the execution context and invariant.
+
+#### Visual walkthrough
+
+1. **Identify shared state** — List the data protected by each lock and all contexts that access it. A mutex can sleep while waiting. Study cue — State the invariant before selecting a primitive.
+2. **Find the cycle** — Task A holds lock 1 and waits for lock 2. Task B holds lock 2 and waits for lock 1. Neither can proceed. Study cue — Draw the wait-for cycle.
+3. **Set a lock order** — Acquire locks in a consistent global order and release them in reverse order. Avoid holding locks across uncontrolled callbacks. Study cue — Document the order next to the locks.
+4. **Check context** — Hard interrupt context cannot sleep. Use the kernel's appropriate atomic-context locking APIs and account for interrupt reentrancy. Study cue — Consider whether irqsave is needed for a shared lock.
+
+#### Study notes
+
+**Mutex**
+
+A sleeping lock is appropriate in sleepable contexts. Its critical section should be bounded and its ownership clear.
+
+**Spinlocks**
+
+Kernel spinlocks protect short critical sections in appropriate contexts. IRQ handling and PREEMPT_RT behavior require careful API selection.
+
+**Deadlock**
+
+A wait-for cycle can arise across locks, completions or resources. Establish lock ordering and use lockdep in suitable test kernels.
+
+#### Worked example
+
+1. Submit holds lock A and waits for lock B.
+2. Cancel holds lock B and waits for lock A. The wait-for graph contains a cycle.
+3. Enforce A then B consistently, and check that neither path waits for a completion requiring a held lock.
+
+#### Code example
+
+```
+#include <mutex>
+struct Pair { std::mutex a, b; int x = 0, y = 0; };
+void update(Pair &p) {
+    std::scoped_lock guard(p.a, p.b);
+    ++p.x; ++p.y;
+}
+/* C++17 scoped_lock uses deadlock-avoidance locking. */
+```
+
+#### Interview questions
+
+**Why can't a hard IRQ handler take a sleeping mutex?**
+
+It cannot sleep. Defer sleepable work to an appropriate thread or workqueue.
+
+**Does consistent lock order prevent every deadlock?**
+
+It prevents cycles among locks following that order. Other waits and resource dependencies can still deadlock.
+
+#### Practice
+
+Draw the lock graph for a submit and cancel path. Add a test that executes both concurrently and document the ordering.
+
+RF connection — Use a familiar RF driver request or interrupt as a starting point. State which details depend on the device and Linux context.
+
+Reference — Linux · locking guide https://docs.kernel.org/kernel-hacking/locking.html
+
+### 19 · Memory ordering & publication
+
+Understand why a ready flag must publish the data it protects.
+
+#### Visual walkthrough
+
+1. **Write the payload** — A producer initializes data before making it available. Compilers and CPUs may reorder operations within permitted rules. Study cue — Identify the data and the publication flag.
+2. **Publish with release** — A release store can publish earlier writes. A matching acquire load that observes it establishes the required ordering. Study cue — The release operation follows initialization.
+3. **Observe with acquire** — When the consumer observes the published value with acquire, earlier producer writes become visible under the language memory model. Study cue — Explain the happens-before edge.
+4. **Handle reuse** — A one-shot example is simpler than a reusable queue. Reuse requires additional ownership and synchronization rules. Study cue — Do not assume a flag also protects object lifetime.
+
+#### Study notes
+
+**C++ memory model**
+
+Release/acquire synchronization applies when the acquire reads from the relevant release sequence. Plain data can then be read safely if no conflicting accesses remain.
+
+**Kernel ordering**
+
+Linux uses its own memory model and primitives such as smp_store_release and smp_load_acquire. Consult kernel documentation for exact guarantees.
+
+**Devices**
+
+CPU memory barriers, DMA barriers and MMIO accessors address different ordering domains. Follow the device protocol and DMA API.
+
+#### Deeper understanding
+
+**Happens-before**
+
+The producer writes payload, then performs a release store to ready. An acquire load that reads that release establishes synchronization. The consumer may then read the payload if its lifetime and other accesses are safe.
+
+**Relaxed operations**
+
+Relaxed atomics provide atomicity and per-object modification order. They do not publish unrelated plain data. Use them only when the design does not require that ordering.
+
+**Different domains**
+
+C++ atomics, Linux kernel barriers, DMA barriers and MMIO accessors have different contracts. Match the primitive to the observer and platform.
+
+#### Worked example
+
+1. The producer writes payload = 42, then stores ready = true with release.
+2. The consumer loads ready with acquire and observes true from that store.
+3. The payload write happens before the consumer read. Reusing the slot needs a new ownership protocol.
+
+#### Code example
+
+```
+#include <atomic>
+#include <thread>
+#include <cstdio>
+int main() {
+    int payload = 0; std::atomic<bool> ready{false};
+    std::thread producer([&] {
+        payload = 42; ready.store(true, std::memory_order_release);
+    });
+    while (!ready.load(std::memory_order_acquire)) std::this_thread::yield();
+    std::printf("%d\n", payload);
+    producer.join();
+}
+```
+
+#### Interview questions
+
+**What does acquire/release guarantee here?**
+
+The acquire that observes the release makes the prior payload write happen before the subsequent read.
+
+**Does a CPU fence flush a PCIe posted write?**
+
+A CPU fence alone does not generally guarantee device completion. Use documented MMIO and device-specific completion protocols.
+
+#### Practice
+
+Explain the example without running it. Then draw a reusable single-producer/single-consumer queue and identify the additional ownership handoffs.
+
+RF connection — Use a familiar RF driver request or interrupt as a starting point. State which details depend on the device and Linux context.
+
+Reference — Linux · memory barriers https://docs.kernel.org/core-api/wrappers/memory-barriers.html
+
+### 20 · Interrupts & deferred work
+
+Follow a device event through an interrupt handler and a sleepable worker.
+
+#### Visual walkthrough
+
+1. **Receive the interrupt** — A device signals an event, often using MSI or MSI-X on PCIe. The kernel dispatches an interrupt handler. Study cue — Distinguish an interrupt from polling.
+2. **Handle urgent work** — A hard IRQ handler identifies the source, acknowledges or masks it according to the device protocol, and records essential state. Study cue — Keep hard IRQ work short and non-sleeping.
+3. **Defer the rest** — A threaded IRQ or workqueue can perform suitable longer operations in a sleepable context. Synchronize shared state. Study cue — Consider interrupt storms and batching.
+4. **Complete and rearm** — Notify waiting tasks and rearm interrupts as required. During removal, prevent new interrupts and drain deferred work. Study cue — Trace the teardown race with an in-flight handler.
+
+#### Study notes
+
+**Top and bottom halves**
+
+The top half handles urgent interrupt work. Deferred mechanisms differ in whether they may sleep, so choose the correct one.
+
+**MSI-X**
+
+MSI-X can provide multiple interrupt vectors, allowing queues to be associated with distinct vectors subject to hardware and OS support.
+
+**Polling tradeoff**
+
+Polling can reduce wakeup overhead at high rates but consumes CPU. Interrupt moderation reduces overhead while adding latency.
+
+#### Deeper understanding
+
+**Hard IRQ constraints**
+
+A hard interrupt handler runs in an atomic context and cannot sleep. Acknowledge the source as specified, record minimal state and defer sleepable work.
+
+**Completion path**
+
+A worker can update request state and wake a waiting task. Ensure the wait predicate and state changes are synchronized to avoid missed wakeups.
+
+**Teardown**
+
+Disable new submissions and interrupt sources in the device-specific order. Synchronize handlers, cancel or drain work, stop DMA and release state only after users are gone.
+
+#### Worked example
+
+1. A device posts a completion and sends an MSI-X interrupt.
+2. The handler acknowledges the event and schedules a worker to perform sleepable processing.
+3. Before removal, stop new events and synchronize the handler and worker before freeing their state.
+
+#### Code example
+
+```
+/* Conceptual Linux driver pseudocode. */
+irqreturn_t handler(int irq, void *data) {
+    struct device_state *s = data;
+    if (!device_has_event(s)) return IRQ_NONE;
+    device_ack_event(s); /* device-specific */
+    schedule_work(&s->work);
+    return IRQ_HANDLED;
+}
+/* Teardown must synchronize IRQs and cancel work safely. */
+```
+
+#### Interview questions
+
+**Can a hard IRQ handler block on I/O?**
+
+No. Defer operations that may sleep to a suitable context.
+
+**How do you avoid a use-after-free on removal?**
+
+Stop event sources, synchronize handlers, drain work and DMA, then release state according to the device lifecycle.
+
+#### Practice
+
+Sketch an interrupt-driven completion path and a removal path. Identify every point where work can still reference the device.
+
+RF connection — Use a familiar RF driver request or interrupt as a starting point. State which details depend on the device and Linux context.
+
+Reference — Linux · generic IRQ handling https://docs.kernel.org/core-api/genericirq.html
+
+### 21 · Driver lifecycle & ioctl design
+
+Connect your RF driver experience to robust probe, submit, cancel and removal paths.
+
+#### Visual walkthrough
+
+1. **Probe resources** — A PCI driver matches a device, enables resources, maps registers and configures DMA capabilities. Each step can fail. Study cue — Build a reverse-order unwind list.
+2. **Expose the interface** — Publish a device interface only after initialization succeeds. Define ownership for per-device and per-open state. Study cue — Separate hardware lifetime from open file lifetime.
+3. **Validate requests** — Copy and validate user data with appropriate kernel APIs. Bound sizes, check state and keep references for asynchronous work. Study cue — List malformed inputs and cancellation cases.
+4. **Remove safely** — Prevent new work, stop hardware access, synchronize IRQs and workers, and release resources when references permit. Study cue — Ask what an open file sees after unplug.
+
+#### Study notes
+
+**Lifecycle state machine**
+
+Model initializing, ready, stopping and dead states. Gate submissions on state and make error paths release only acquired resources.
+
+**ABI**
+
+Use fixed-width types and explicit versioning or size fields. Avoid exposing kernel pointers. Check integer overflow before allocating.
+
+**Resource management**
+
+Managed resource helpers simplify some cleanup but do not replace quiescing hardware, stopping DMA or draining asynchronous users.
+
+#### Worked example
+
+1. Probe maps registers successfully, but allocation of a request queue fails.
+2. Unwind the mapping and earlier resources. Do not publish the device interface.
+3. On a later successful probe, validate request length and hold references until completion or cancellation.
+
+#### Code example
+
+```
+/* Illustrative userspace ABI structure. */
+#include <stdint.h>
+struct request_v1 {
+    uint32_t size;
+    uint32_t flags;
+    uint64_t offset;
+    uint64_t length;
+};
+/* Validate size, flags, ranges and overflow in the driver. */
+```
+
+#### Interview questions
+
+**What is the difference between remove and close?**
+
+Remove tears down a device; close drops a file reference. Open handles may remain after device removal.
+
+**How do you validate offset + length?**
+
+Check offset <= capacity and length <= capacity - offset, avoiding overflow in the addition.
+
+#### Practice
+
+Write a lifecycle table for an RF acquisition device. Include probe failure after each resource acquisition, concurrent close and surprise removal.
+
+RF connection — Use a familiar RF driver request or interrupt as a starting point. State which details depend on the device and Linux context.
+
+Reference — Linux · PCI driver guide https://docs.kernel.org/PCI/pci.html
+
+### 22 · Kernel allocation & sleep context
+
+Choose allocation and cleanup strategies that match Linux execution context.
+
+#### Visual walkthrough
+
+1. **Determine context** — A process-context path may sleep when it holds no prohibiting locks. Hard IRQ and other atomic contexts cannot sleep. Study cue — Check the calling context before choosing flags.
+2. **Choose allocation** — kmalloc allocates physically contiguous memory for suitable sizes. vmalloc provides virtually contiguous space backed by potentially noncontiguous pages. Study cue — Choose GFP flags according to context and constraints.
+3. **Check failure** — Allocation can fail. Propagate errors and unwind previously acquired resources. Validate size multiplication with checked helpers. Study cue — Walk every failure branch.
+4. **Release after use** — Use the matching release API and ensure asynchronous users have finished. Device DMA requires the DMA API, not arbitrary physical addresses. Study cue — Separate allocation lifetime from device ownership.
+
+#### Study notes
+
+**Allocation flags**
+
+GFP_KERNEL may sleep and reclaim. GFP_ATOMIC is for contexts that cannot sleep and can still fail. Prefer preallocation when feasible.
+
+**Contiguity**
+
+kmalloc memory is physically contiguous within its allocation constraints. vmalloc addresses are virtually contiguous. Neither alone defines a device DMA address.
+
+**Cleanup**
+
+kfree and vfree match their respective allocation families. Managed resources help with ownership but cannot stop outstanding work.
+
+#### Worked example
+
+1. A probe path in sleepable context allocates an array with kcalloc.
+2. If allocation fails, release previously acquired resources and return an error.
+3. On removal, drain asynchronous users before freeing the array.
+
+#### Code example
+
+```
+/* Linux kernel pseudocode, sleepable context. */
+struct sample *p;
+p = kcalloc(count, sizeof(*p), GFP_KERNEL);
+if (!p) return -ENOMEM;
+/* Initialize and use p. */
+/* Stop all users before freeing. */
+kfree(p);
+```
+
+#### Interview questions
+
+**Why can GFP_KERNEL be wrong in an IRQ handler?**
+
+It may sleep during reclaim. Choose an appropriate non-sleeping design or defer the work.
+
+**Does GFP_ATOMIC guarantee success?**
+
+No. It may fail. Handle allocation failure and consider preallocation.
+
+#### Practice
+
+Review a probe path that allocates three resources. Write the reverse-order unwind for failure at each step and identify any sleepable calls.
+
+RF connection — Use a familiar RF driver request or interrupt as a starting point. State which details depend on the device and Linux context.
+
+Reference — Linux · memory management concepts https://docs.kernel.org/admin-guide/mm/concepts.html
+
+## Stress & hardware validation
+
+### 23 · Design a stress workload
+
+Turn a hardware feature into a measurable, bounded validation experiment.
+
+#### Visual walkthrough
+
+1. **Name the feature** — Choose a specific path such as memory transfers, arithmetic or concurrent queues. Define the expected invariant and target configurations. Study cue — A busy GPU alone is not a correctness test.
+2. **Generate controlled load** — Vary size, alignment, concurrency and data patterns with a recorded seed. Start small and enforce duration and resource limits. Study cue — Change one dimension at a time when isolating a failure.
+3. **Check correctness** — Compare results against a trusted reference or invariant. Account for floating-point tolerance and asynchronous completion. Study cue — A checksum can detect a mismatch but may not locate it.
+4. **Capture evidence** — Record seed, versions, device identity, configuration, first failing input and timing. Stop on unsafe temperature or device errors per lab policy. Study cue — Turn a failure into a replayable test.
+
+#### Study notes
+
+**Coverage matrix**
+
+Cross features with boundary sizes, data patterns, concurrency, power states and supported platforms. Prioritize interactions using risk and constrained combinations.
+
+**Correctness and stress**
+
+Separate deterministic functional tests from sustained load and fault-injection tests. A workload should have a clear oracle and bounded resource consumption.
+
+**Safety and reproducibility**
+
+Use approved lab systems, thermal monitoring, timeouts and cleanup. Log device and software versions so another engineer can reproduce the run.
+
+#### Deeper understanding
+
+**Design a test matrix**
+
+Choose feature, sizes, patterns, concurrency, duration and platform as dimensions. Start with boundary cases and pairwise combinations, then add targeted high-risk interactions.
+
+**Define the oracle**
+
+Compute expected values independently where possible. Record the first mismatch and check API status after asynchronous work. Specify numerical tolerances for floating-point operations.
+
+**Separate outcomes**
+
+PASS means the test ran and its checks passed. FAIL means a check failed. UNSUPPORTED, TIMEOUT and infrastructure errors need distinct reporting and cleanup.
+
+#### Worked example
+
+1. Hypothesis: a transfer fails only around a page boundary.
+2. Run bounded cases at 4095, 4096 and 4097 bytes with recorded seeds and a reference comparison.
+3. On failure save the first mismatching offset, versions and seed. Replay and reduce the case.
+
+#### Code example
+
+```
+// CPU-only validation harness. Build with C++17.
+// Run: ./stress 123
+// Optional deterministic fault injection: ./stress 123 --inject
+#include <cstdint>
+#include <cstdio>
+#include <limits>
+#include <random>
+#include <string>
+#include <vector>
+
+static void transform(const std::vector<std::uint32_t>& in,
+                      std::vector<std::uint32_t>& out) {
+    for (std::size_t i = 0; i < in.size(); ++i)
+        out[i] = in[i] * 3u + 1u; // unsigned wraparound is defined
+}
+
+static std::uint32_t reference(std::uint32_t x) {
+    // Compute in a wider type, then reduce to 32 bits.
+    return static_cast<std::uint32_t>(std::uint64_t{x} * 3u + 1u);
+}
+
+int main(int argc, char** argv) {
+    std::uint32_t seed = 123;
+    bool inject = false;
+    try {
+        if (argc > 1) {
+            std::size_t used = 0;
+            std::string arg = argv[1];
+            if (arg.empty() || arg[0] == '-') return 2;
+            auto v = std::stoull(arg, &used, 10);
+            if (used != arg.size() || v > std::numeric_limits<std::uint32_t>::max())
+                return 2;
+            seed = static_cast<std::uint32_t>(v);
+        }
+        if (argc > 2) {
+            if (std::string(argv[2]) != "--inject" || argc > 3) return 2;
+            inject = true;
+        }
+    } catch (...) {
+        std::fprintf(stderr, "Usage: stress [seed] [--inject]\n");
+        return 2;
+    }
+
+    const std::size_t sizes[] = {0, 1, 31, 32, 33, 255, 256, 257, 4095, 4096, 4097};
+    std::mt19937 rng(seed);
+    std::size_t checked = 0;
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        for (auto n : sizes) {
+            std::vector<std::uint32_t> input(n), output(n);
+            for (auto& x : input) x = rng();
+            transform(input, output);
+            if (inject && n == 33) output[32] ^= 1u;
+            for (std::size_t i = 0; i < n; ++i) {
+                const auto expected = reference(input[i]);
+                if (output[i] != expected) {
+                    std::fprintf(stderr,
+                        "FAIL seed=%u iteration=%d size=%zu index=%zu "
+                        "input=%u expected=%u actual=%u\n",
+                        static_cast<unsigned>(seed), iteration, n, i,
+                        static_cast<unsigned>(input[i]), static_cast<unsigned>(expected),
+                        static_cast<unsigned>(output[i]));
+                    return 1;
+                }
+                ++checked;
+            }
+        }
+    }
+    std::printf("PASS seed=%u checked=%zu\n", static_cast<unsigned>(seed), checked);
+    return 0;
+}
+```
+
+#### Interview questions
+
+**How do you know a stress test passed correctly?**
+
+Validate outputs and invariants against an independent oracle, check errors and verify completion. Utilization alone is insufficient.
+
+**How do you make a random failure reproducible?**
+
+Record the seed, generator version, configuration, input and environment. Preserve the first failing case and minimize it.
+
+#### Practice
+
+Build examples/stress_harness.cpp with c++ -std=c++17 -O2. Run with seed 123, then add --inject to observe a reproducible mismatch. Extend the case matrix and explain how a GPU adapter would change completion and error handling.
+
+RF connection — Translate RF validation habits into bounded GPU workloads, independent checks and reproducible failure reports.
+
+Reference — NVIDIA · Compute Sanitizer https://docs.nvidia.com/compute-sanitizer/ComputeSanitizer/
+
+### 24 · Memory validation patterns
+
+Use patterns and boundary cases to detect and localize memory errors.
+
+#### Visual walkthrough
+
+1. **Choose patterns** — All-zero, all-one, alternating bits and address-derived patterns reveal different classes of errors. Study cue — Include walking ones and walking zeros.
+2. **Write and read** — Write a known pattern to an allocated test buffer, then read it back after the required synchronization. Study cue — Never overwrite memory outside the owned allocation.
+3. **Compare at boundaries** — Test sizes near page, cache-line and vector boundaries. Compare each element and record the first failing offset. Study cue — Check empty and partial final blocks.
+4. **Localize the mismatch** — Repeat with a smaller range and a different pattern. Preserve expected and actual values plus the configuration. Study cue — Separate a data error from a test-harness bug.
+
+#### Study notes
+
+**Pattern selection**
+
+Alternating 0xAA and 0x55 exercises adjacent bits. Address-derived values can expose aliasing. Patterns alone do not establish physical fault coverage.
+
+**Independent oracle**
+
+Generate expected values independently from the readback path. Avoid relying on the same buggy code to produce both.
+
+**Interpretation**
+
+Record offsets, expected/actual values and repeatability. Device error counters and ECC reports may provide corroborating evidence when available.
+
+#### Worked example
+
+1. Fill a test allocation with index XOR 0xAAAAAAAA.
+2. Read each element and compare with the independently calculated expected value.
+3. If offset 96 differs, log both values and rerun a smaller range with alternating patterns.
+
+#### Code example
+
+```
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+int main(void) {
+    size_t n = 4096;
+    uint32_t *p = malloc(n * sizeof *p);
+    if (!p) return 1;
+    for (size_t i = 0; i < n; ++i) p[i] = (uint32_t)i ^ 0xAAAAAAAAu;
+    for (size_t i = 0; i < n; ++i)
+        if (p[i] != ((uint32_t)i ^ 0xAAAAAAAAu)) {
+            fprintf(stderr, "mismatch at %zu\n", i); free(p); return 1;
+        }
+    free(p); puts("PASS"); return 0;
+}
+```
+
+#### Interview questions
+
+**What might an address-derived pattern reveal?**
+
+Address aliasing or incorrect indexing can cause one location to contain the pattern expected at another.
+
+**Why test 31, 32 and 33 elements?**
+
+Boundary cases reveal off-by-one errors and incorrect handling of partial warps or vector tails.
+
+#### Practice
+
+Extend the example to test 0x00000000, 0xFFFFFFFF, 0xAAAAAAAA and 0x55555555. Inject a mismatch into your own buffer and verify the report.
+
+RF connection — Translate RF validation habits into bounded GPU workloads, independent checks and reproducible failure reports.
+
+Reference — NVIDIA · Compute Sanitizer https://docs.nvidia.com/compute-sanitizer/ComputeSanitizer/
+
+### 25 · Compute stress & numerical checks
+
+Design arithmetic tests that distinguish numerical tolerance from real errors.
+
+#### Visual walkthrough
+
+1. **Select arithmetic** — Choose operations and ranges that exercise the intended execution units. Include integer boundary values and floating-point edge cases. Study cue — Avoid undefined signed overflow in C.
+2. **Control execution** — Vary grid size, block size, memory access and operation mix. Bound runtime and check API errors. Study cue — Separate memory-bound and compute-bound cases.
+3. **Build the oracle** — For integers define exact results with explicit overflow semantics. For floats use a justified absolute and relative tolerance. Study cue — Specify NaN, infinity and signed-zero behavior.
+4. **Analyze failures** — Capture the smallest input that fails. Check for differences from rounding, fused operations, race conditions or genuine faults. Study cue — Compare against a higher-precision reference when useful.
+
+#### Study notes
+
+**Tolerance**
+
+A common check is abs(actual - expected) <= atol + rtol * abs(expected). Choose tolerances from the operation and precision, and handle non-finite values separately.
+
+**Reproducibility**
+
+Record input seed, compiler options, GPU model, driver and launch dimensions. Floating-point reductions may vary with execution order.
+
+**Stress dimensions**
+
+Mix arithmetic intensity, size and concurrency in a bounded test matrix. Monitor approved power and thermal limits.
+
+#### Worked example
+
+1. For expected 100.0, atol = 0.001 and rtol = 0.0001 give a bound of 0.011.
+2. An actual value of 100.005 is within that example bound. A value of 100.1 is outside it.
+3. Choose tolerances from the operation and precision, and explicitly classify NaN and infinity.
+
+#### Code example
+
+```
+#include <math.h>
+#include <stdbool.h>
+bool close_enough(double a, double b, double atol, double rtol) {
+    if (!isfinite(a) || !isfinite(b)) return a == b;
+    return fabs(a-b) <= atol + rtol * fabs(b);
+}
+/* NaNs fail; matching infinities pass. Use nonnegative tolerances. */
+```
+
+#### Interview questions
+
+**Why is exact equality risky for floating-point reductions?**
+
+Rounding and operation order can produce legitimate differences. Use a justified error bound and explicit special-value rules.
+
+**How would you isolate a GPU mismatch?**
+
+Reproduce with a seed, reduce the input and launch size, compare against an independent reference and check execution errors.
+
+#### Practice
+
+Write a CPU reference for vector add and a tolerance test. If CUDA is available, compare against a GPU implementation and run Compute Sanitizer.
+
+RF connection — Translate RF validation habits into bounded GPU workloads, independent checks and reproducible failure reports.
+
+Reference — NVIDIA · CUDA programming guide https://docs.nvidia.com/cuda/cuda-programming-guide/
+
+### 26 · Manufacturing diagnostics
+
+Translate a hardware feature into a safe diagnostic with clear pass/fail evidence.
+
+#### Visual walkthrough
+
+1. **Discover capability** — A pre-beta driver extension may expose a feature before a stable interface exists. Check device revision, firmware and supported capability bits. Study cue — Treat experimental interfaces as versioned and lab-only.
+2. **Run preflight** — Check ownership, required privileges, device state and safe operating limits. Select an approved test and timeout. Study cue — Avoid changing shared hardware without coordination.
+3. **Classify the result** — Distinguish pass, fail, unsupported, timeout and infrastructure error. Log measured values and thresholds. Study cue — A skipped test must never look like a pass.
+4. **Clean up and report** — Restore documented state, release resources and record the exact software versions. Escalate reproducible failures to the relevant team. Study cue — Include steps to reproduce and expected behavior.
+
+#### Study notes
+
+**Diagnostic contract**
+
+Define inputs, preconditions, bounded execution, output schema and cleanup. Distinguish the test verdict from whether the harness ran successfully.
+
+**Product lifecycle**
+
+Early silicon and pre-beta drivers change rapidly. Track feature revisions and use capability checks across development, validation and production.
+
+**Manufacturing**
+
+Factory diagnostics often favor repeatability, coverage, throughput and traceability. Avoid exposing unstable interfaces to normal users.
+
+#### Deeper understanding
+
+**Feature discovery**
+
+Read supported capabilities and hardware revision through documented interfaces. Version pre-beta extensions and reject unsupported combinations explicitly.
+
+**Diagnostic contract**
+
+Specify preconditions, bounded runtime, result fields and recovery behavior. Use a known-good baseline and retain firmware, driver and tool versions.
+
+**Production handoff**
+
+Track coverage, false positives, test duration and reproducibility. A manufacturing result should be traceable to the device and test configuration.
+
+#### Worked example
+
+1. A diagnostic checks a feature flag for a particular device revision.
+2. If unsupported, report UNSUPPORTED with the revision. If supported, run a bounded test and record measurements.
+3. On timeout, stop or recover through the approved interface, then record cleanup status and evidence.
+
+#### Code example
+
+```
+#include <stdio.h>
+enum verdict { PASS, FAIL, UNSUPPORTED, TIMEOUT };
+const char *name(enum verdict v) {
+    switch (v) {
+    case PASS: return "PASS"; case FAIL: return "FAIL";
+    case UNSUPPORTED: return "UNSUPPORTED";
+    case TIMEOUT: return "TIMEOUT";
+    }
+    return "UNKNOWN";
+}
+```
+
+#### Interview questions
+
+**What should happen for an unsupported feature?**
+
+Report unsupported or skipped with a reason. Never claim a pass for a test that did not run.
+
+**What belongs in a diagnostic report?**
+
+Device and firmware IDs, driver and tool versions, test parameters, seed, timing, observed values, verdict and cleanup status.
+
+#### Practice
+
+Design a JSON report schema and a state machine for a simulated feature diagnostic. Include timeout, unsupported and cleanup failure cases.
+
+RF connection — Translate RF validation habits into bounded GPU workloads, independent checks and reproducible failure reports.
+
+Reference — NVIDIA · Compute Sanitizer https://docs.nvidia.com/compute-sanitizer/ComputeSanitizer/
+
+## Debugging & interview practice
+
+### 27 · Debugging a large codebase
+
+Build a repeatable investigation from symptom to root cause and regression test.
+
+#### Visual walkthrough
+
+1. **Reproduce the symptom** — Record the exact build, hardware, environment, inputs and failure signature. Make a minimal reproducer when possible. Study cue — Capture the first error before later cascading failures.
+2. **Localize the layer** — Inspect logs, traces and relevant call stacks. Separate application, runtime, kernel driver, firmware and hardware hypotheses. Study cue — Use known-good configurations as controls.
+3. **Test a hypothesis** — Form a falsifiable explanation and change one variable. Inspect the relevant code path and state transitions. Study cue — Use bisect only when the test is reliable.
+4. **Verify and communicate** — Add a regression test, repeat across relevant configurations and document evidence. Explain remaining uncertainty. Study cue — Write a concise timeline for the team.
+
+#### Study notes
+
+**Debug tools**
+
+GDB can inspect user-space stacks and memory. Sanitizers detect classes of bugs in instrumented builds. Kernel logs and crash dumps require suitable access and matching symbols.
+
+**Code navigation**
+
+Start at the public entry point, trace callers and ownership, then inspect error paths. Use search and version history to understand intent.
+
+**Failure report**
+
+State expected versus actual behavior, first bad version, reproduction steps and evidence. Separate observations from hypotheses.
+
+#### Deeper understanding
+
+**Read the path**
+
+Start from the failing entry point. Follow calls, ownership, state transitions and error returns. Use symbols that match the failing binary.
+
+**Narrow the boundary**
+
+Compare a minimal reproducer with a known-good build. Check whether the first deviation occurs before submission, in the driver, or after device completion.
+
+**Communicate evidence**
+
+Write expected and observed behavior, versions, reproduction steps, logs and impact. Label hypotheses and record what each experiment ruled out.
+
+#### Worked example
+
+1. A test hangs after submitting its third request.
+2. Capture thread stacks and request IDs. Determine whether the completion was never produced or never delivered.
+3. Compare with a known-good build, test one hypothesis and add a regression case after the fix.
+
+#### Code example
+
+```
+/* Example Linux user-space debugging commands */
+/* Build: cc -g -O0 -fsanitize=address,undefined demo.c -o demo */
+/* Run:   gdb --args ./demo */
+/* GDB:   run, bt, frame 0, info locals */
+/* Git:   git bisect start; git bisect bad; git bisect good <rev> */
+```
+
+#### Interview questions
+
+**How do you debug an intermittent hang?**
+
+Capture all thread stacks and wait relationships, inspect timeouts and event progress, then test a specific deadlock or missed-wakeup hypothesis.
+
+**What makes a good bug report?**
+
+A reproducible case, expected and actual results, exact versions, evidence and a clear impact statement.
+
+#### Practice
+
+Create a small buggy program in a disposable directory, capture a sanitizer report, fix it and add a regression test. Practice a two-minute explanation.
+
+RF connection — Prepare a real National Instruments example with the symptom, evidence, your action and the result. Share only information you are allowed to disclose.
+
+Reference — GDB · documentation https://sourceware.org/gdb/current/onlinedocs/gdb/
+
+### 28 · Profiling & performance
+
+Measure bottlenecks with controlled experiments and interpret the numbers.
+
+#### Visual walkthrough
+
+1. **Establish a baseline** — Warm up if appropriate, record hardware and software configuration, and repeat measurements. Define the metric and unit. Study cue — Separate setup time from steady-state time.
+2. **Profile the workload** — Sample CPU stacks or collect GPU timelines with appropriate tools. Look for idle gaps, stalls and high-cost operations. Study cue — A hot function may be a symptom of its caller.
+3. **Test a change** — Change one factor such as batch size or access order. Verify correctness and account for measurement overhead. Study cue — Consider CPU, memory and transfer bottlenecks.
+4. **Compare distributions** — Report median and tail latency or throughput over repeated trials. Include variance and regressions. Study cue — Avoid conclusions from a single run.
+
+#### Study notes
+
+**Metrics**
+
+Throughput is work per unit time. Latency is time per operation. Report units and workload size, and distinguish wall time from CPU time.
+
+**GPU timing**
+
+CUDA launches are asynchronous. Use CUDA events or explicit synchronization as appropriate, and distinguish transfer time from kernel time.
+
+**Tools**
+
+Linux perf can sample CPU events where permitted. Nsight Systems provides CPU/GPU timelines; Nsight Compute analyzes GPU kernels. Tool availability depends on platform and permissions.
+
+#### Worked example
+
+1. A batch processes 1,000 items in 20 ms, or 50,000 items/s.
+2. A new version takes 18 ms in one run. Repeat trials with the same inputs and validate outputs.
+3. Report median and tail times, hardware, compiler settings and whether transfers were included.
+
+#### Code example
+
+```
+#include <time.h>
+#include <stdio.h>
+int main(void) {
+    struct timespec a, b;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    /* Run the measured operation here. */
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    double ms = (b.tv_sec-a.tv_sec)*1000.0 + (b.tv_nsec-a.tv_nsec)/1e6;
+    printf("%.3f ms\n", ms);
+    return 0;
+}
+```
+
+#### Interview questions
+
+**Why use a monotonic clock?**
+
+It is suitable for elapsed time and is not affected by wall-clock adjustments.
+
+**How do you establish a real speedup?**
+
+Use equivalent inputs and correctness checks, repeat trials under comparable conditions, and report variation.
+
+#### Practice
+
+Measure a matrix traversal before and after changing loop order. Report dimensions, compiler flags, median time and correctness.
+
+RF connection — Prepare a real National Instruments example with the symptom, evidence, your action and the result. Share only information you are allowed to disclose.
+
+Reference — NVIDIA · Nsight Systems guide https://docs.nvidia.com/nsight-systems/UserGuide/index.html
+
+### 29 · Validation infrastructure & teamwork
+
+Design maintainable tools, test matrices and actionable communication.
+
+#### Visual walkthrough
+
+1. **Plan coverage** — Map features to test cases, platforms and lifecycle stages. Define pass/fail/skip criteria and resource budgets. Study cue — Prioritize high-risk interactions.
+2. **Run reliably** — Use isolated jobs, timeouts, cleanup and deterministic seeds. Keep test logic separate from device adapters. Study cue — Distinguish test failures from infrastructure failures.
+3. **Store evidence** — Version configurations and result schemas. Save logs and artifacts with access controls appropriate to the lab. Study cue — Link each result to a build and device.
+4. **Coordinate triage** — Share a concise report with hardware, driver and architecture owners. Agree on the next experiment and ownership. Study cue — Document decisions and follow up on regressions.
+
+#### Study notes
+
+**Layered design**
+
+Separate workload generation, device control, verification and reporting. Mock interfaces allow tests without physical hardware.
+
+**CI and lab scheduling**
+
+Reserve devices, enforce time limits and clean up after failures. Retry infrastructure errors selectively so real failures remain visible.
+
+**Communication**
+
+Explain impact, evidence and uncertainty. A good handoff includes a minimal reproducer, owner and next step.
+
+#### Worked example
+
+1. A test job times out while waiting for a device reservation.
+2. Classify it as infrastructure failure, preserving the test and reservation identifiers.
+3. If the device test itself mismatches, preserve its seed and output and assign triage to the right owner.
+
+#### Code example
+
+```
+#include <cstdio>
+#include <vector>
+#include <string>
+struct Result { std::string test; bool passed; };
+int main() {
+    std::vector<Result> results{{"pattern", true}, {"bounds", false}};
+    int failed = 0;
+    for (const auto &r : results) {
+        std::printf("%s %s\n", r.test.c_str(), r.passed ? "PASS" : "FAIL");
+        failed += !r.passed;
+    }
+    return failed ? 1 : 0;
+}
+```
+
+#### Interview questions
+
+**How would you test a harness without a GPU?**
+
+Use a mock device adapter and inject deterministic success, mismatch, timeout and cleanup errors.
+
+**How do you communicate a cross-team issue?**
+
+Provide impact, reproducible evidence, suspected layer and a concrete next experiment with an owner.
+
+#### Practice
+
+Implement a mock diagnostic runner with JSON output and three tests. Write a short incident handoff for a simulated timeout.
+
+RF connection — Prepare a real National Instruments example with the symptom, evidence, your action and the result. Share only information you are allowed to disclose.
+
+Reference — NVIDIA · Compute Sanitizer https://docs.nvidia.com/compute-sanitizer/ComputeSanitizer/
+
+### 30 · Mock interview: GPU validation
+
+Practice a complete design discussion using the requirements in your job description.
+
+#### Visual walkthrough
+
+1. **Clarify the problem** — Ask which feature, platform, correctness criteria and constraints matter. State assumptions about hardware access and test duration. Study cue — Start with a concise problem statement.
+2. **Design the test** — Propose deterministic inputs, boundary cases, controlled load and an independent oracle. Include timeouts and cleanup. Study cue — Explain coverage and expected outputs.
+3. **Investigate a failure** — Given a rare mismatch, preserve the seed, narrow the input and compare CPU, GPU and driver evidence. Test one hypothesis at a time. Study cue — Discuss how you would rule out the harness.
+4. **Present your experience** — Use an RF-driver example to explain the symptom, investigation, fix and measurable result. Describe your own contribution and collaboration. Study cue — Prepare a two-minute answer and deeper follow-ups.
+
+#### Study notes
+
+**Design prompt**
+
+Design a test for a new GPU memory feature on pre-beta hardware. Cover capability discovery, buffer boundaries, concurrent access, verification, timeout and recovery.
+
+**Systems prompt**
+
+Explain a request from user space through a driver to hardware, including address translation, DMA ownership, interrupt completion and teardown.
+
+**Behavioral prompt**
+
+Prepare a real example of debugging an intermittent RF issue. Describe evidence, alternatives, collaboration and the regression test. Do not invent metrics.
+
+#### Worked example
+
+1. Prompt: validate a new GPU memory feature on early silicon.
+2. State capabilities, bounded boundary tests, reference output, timeout and recovery. Explain how to isolate failures.
+3. Close with a reproducible report and a real RF-driver story showing your own debugging contribution.
+
+#### Code example
+
+```
+/* Whiteboard outline */
+/* 1. Clarify requirements and supported configurations. */
+/* 2. Generate seeded input and independent expected output. */
+/* 3. Submit, wait with timeout, validate and record evidence. */
+/* 4. Quiesce safely on failure; release owned resources. */
+/* 5. Minimize failures and add a regression test. */
+```
+
+#### Interview questions
+
+**A GPU test fails once in 10,000 runs. What next?**
+
+Preserve the failing input and environment, verify the oracle, isolate concurrency and timing, and build a bounded replay experiment.
+
+**How does RF driver work transfer to this role?**
+
+Use concrete examples of hardware interfaces, build integration, state management, debugging and collaboration. Be explicit about GPU concepts you are still learning.
+
+#### Practice
+
+Run a 30-minute mock interview. Spend 5 minutes clarifying, 10 designing, 10 debugging and 5 summarizing. Score correctness, assumptions, evidence and communication.
+
+RF connection — Prepare a real National Instruments example with the symptom, evidence, your action and the result. Share only information you are allowed to disclose.
+
+Reference — NVIDIA · System Software Engineer JR2030549 https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/System-Software-Engineer_JR2030549
+
+## Role source
+
+https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/System-Software-Engineer_JR2030549

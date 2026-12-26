@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#19211f">
+<title>Systems Study Lab · NVIDIA role preparation</title>
+<link rel="stylesheet" href="styles.css">
+<script src="course.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Course navigation">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><rect x="9" y="9" width="22" height="22" rx="5" stroke="currentColor" stroke-width="2.5"/><rect x="15" y="15" width="10" height="10" rx="2" fill="currentColor"/><path d="M15 4v5m10-5v5M15 31v5m10-5v5M4 15h5m-5 10h5m22-10h5m-5 10h5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+      <div><strong>Systems Study Lab</strong><small>Interview preparation</small></div>
+      <button id="closeMenu" class="close-menu" aria-label="Close navigation">×</button>
+    </div>
+    <div class="side-scroll">
+      <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search lessons" aria-label="Search lessons"><kbd>/</kbd></label>
+      <div class="side-label">Study guide</div>
+      <nav id="nav" aria-label="Study guide lessons"></nav>
+    </div>
+    <div class="side-bottom">
+      <div class="progress-card"><div class="progress-title"><span>Study progress</span><b id="percent">0%</b></div><div class="progress-track"><div id="progressFill"></div></div><small id="progressText">0 of 30 lessons completed</small></div>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <main class="main">
+    <header class="topbar">
+      <div class="breadcrumb"><button class="menu" id="menu" aria-label="Open navigation" aria-expanded="false">☰</button><span class="crumb-symbol" aria-hidden="true">▤</span><span>Study guide</span><span class="slash">/</span><strong id="crumb">Role overview</strong></div>
+      <span class="local-badge"><i></i> Local study space</span>
+    </header>
+    <div class="content">
+      <section class="intro">
+        <div class="eyebrow"><span></span><b id="kicker">Target role · JR2030549</b></div>
+        <h1 id="title">System Software Engineer</h1>
+        <p id="summary">A practical preparation guide for GPU validation and systems software.</p>
+      </section>
+      <section class="player" aria-label="Animated walkthrough">
+        <div class="stage">
+          <div class="stage-head"><div class="stage-heading"><span class="stage-indicator"></span><strong id="sceneTitle">Validation workflow</strong></div><span class="stage-tag">Animated walkthrough</span></div>
+          <div id="scene" class="scene" role="img" aria-label="Validation workflow diagram"></div>
+          <div class="stage-foot"><span><i></i> Active step</span><span><i class="muted-dot"></i> Later stage</span><span class="stage-hint" id="sceneHint">Conceptual model</span>
+            <label class="speed-label">Speed <select id="speed" aria-label="Playback speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select></label></div>
+        </div>
+        <div class="controls">
+          <button id="play" class="play"><span id="playIcon" aria-hidden="true">▶</span><span id="playText">Play</span></button>
+          <div class="timeline"><div class="timeline-label"><strong id="stepCount">Step 1 of 4</strong><span id="stepName"></span></div><div class="segments" id="segments"></div></div>
+          <div class="arrows"><button id="prev" aria-label="Previous step">←</button><button id="next" aria-label="Next step">→</button></div>
+        </div>
+      </section>
+      <section class="cue-panel" aria-live="polite">
+        <div class="cue-index" id="cueIndex">01</div>
+        <div class="cue-copy"><div class="small-label">Step explanation</div><h2 id="cueTitle"></h2><p id="cueDetail"></p></div>
+        <div class="study-cue"><div class="small-label">Study cue</div><p id="cueHint"></p></div>
+      </section>
+      <div id="below"></div>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>
