@@ -158,12 +158,14 @@ function scene(l,s){
 const total=all.length;
 let index=-1,step=0,playing=false,timer=null,tab="notes",openGroups=new Set([0]),done=new Set();
 try{
- const raw=JSON.parse(localStorage.getItem("systems-study-lab-progress")||"[]");
- if(Array.isArray(raw))done=new Set(raw.filter(i=>Number.isInteger(i)&&i>=0&&i<total));
+ const saved=localStorage.getItem("systems-study-lab-progress-v2");
+ const raw=JSON.parse(saved||localStorage.getItem("systems-study-lab-progress")||"[]");
+ const positions=Array.isArray(raw)?raw.filter(i=>Number.isInteger(i)&&i>=0&&i<(saved?total:total-4)):[];
+ done=new Set(positions.map(i=>saved?i:i+4));
 }catch(e){}
 const current=()=>index<0?overview:all[index];
 const number=n=>String(n).padStart(2,"0");
-function save(){try{localStorage.setItem("systems-study-lab-progress",JSON.stringify([...done]));}catch(e){}}
+function save(){try{localStorage.setItem("systems-study-lab-progress-v2",JSON.stringify([...done]));}catch(e){}}
 function nav(){
  const query=$("search").value.trim().toLowerCase();
  const root=$("nav");root.replaceChildren();
@@ -182,7 +184,7 @@ function nav(){
  }
  let found=0,offset=0;
  modules.forEach((m,mi)=>{
-  const entries=m.lessons.map((l,li)=>({l,i:offset+li})).filter(({l})=>!query||(l.title+" "+l.summary+" "+m.title+" "+l.notes.flat().join(" ")).toLowerCase().includes(query));
+  const entries=m.lessons.map((l,li)=>({l,i:offset+li})).filter(({l})=>!query||(l.title+" "+l.summary+" "+m.title+" "+l.notes.flat().join(" ")+" "+foundations[l.title].intro+" "+foundations[l.title].terms.flat().join(" ")).toLowerCase().includes(query));
   offset+=m.lessons.length;if(!entries.length)return;found+=entries.length;
   const group=document.createElement("div");group.className="nav-group";
   const toggle=document.createElement("button");toggle.className="group-toggle";
@@ -264,19 +266,35 @@ function overviewBelow(){
  <p class="section-lead">The posting emphasizes validation workloads and diagnostics. Kernel internals support that work. GPU-specific execution and performance are useful areas to build next.</p></section>
  <section class="section"><div class="info-card"><div class="card-tag">Interview practice</div><h3>Rapid-fire interview bank</h3><p>Practice short answers, follow-up traps and timed mock rounds.</p><button class="text-link" id="goRapid">Open rapid-fire bank →</button></div></section>
  <section class="section"><div class="section-head"><h2>Suggested study plan</h2><button class="secondary" id="exportNotes">Save all notes</button></div>
- <p class="section-lead">A flexible five-week sequence. Spend more time on the topics that feel least familiar.</p>
+ <p class="section-lead">Start with computer basics, then follow the modules in order. Spend extra time wherever the explanation feels unfamiliar.</p>
  <div class="roadmap">${roadmap.map(([week,title,desc])=>`<article class="roadmap-item"><span class="chapter-tag">${week}</span><div><h3>${title}</h3><p>${desc}</p></div></article>`).join("")}</div>
- <div class="footer-actions"><button class="primary" data-go="Pointers & object lifetime">Start first lesson →</button></div></section>
+ <div class="footer-actions"><button class="primary" data-go="How a computer runs a program">Start first lesson →</button></div></section>
  <section class="section">${sourceBox(["role","arch","cuda","pci","validation"])}<p class="section-lead">This is an independent study guide based on the supplied job description. The posting does not specify an interview format or guarantee particular questions.</p></section>`;
  $("below").querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>goTitle(b.dataset.go));
  $("exportNotes").onclick=downloadNotes;
  $("goRapid").onclick=()=>openRapid();
 }
+function renderFoundation(i){
+ const box=$("foundation");
+ box.hidden=i<0;
+ if(i<0){box.innerHTML="";return}
+ const l=all[i],f=foundations[l.title];
+ box.innerHTML=`<div class="small-label">1 · Build the concept</div>
+ <h2>Start from the basics</h2><p class="foundation-intro">${esc(f.intro)}</p>
+ <div class="term-grid">${f.terms.map(([t,d])=>`<div><strong>${esc(t)}</strong><p>${esc(d)}</p></div>`).join("")}</div>
+ <h3>Follow a simple example</h3><ol>${f.example.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>
+ <div class="foundation-tip"><strong>Watch for this</strong><br>${esc(f.trap)}</div>
+ <p class="foundation-next">Next, use the animated walkthrough and study notes. Try the interview questions at the end of this lesson.</p>`;
+}
 function lessonBelow(){
- const l=current(),tabs=[["notes","Study notes"],["code","Code example"],["qa","Interview Q&A"],["lab","Practice"]];
+ const l=current(),tabs=[["notes","Study notes"],["code","Code example"],["lab","Practice"]];
  $("below").innerHTML=`<section class="section"><div class="section-head"><h2>Lesson notebook</h2><span class="chapter-tag">Module ${number(l.module+1)}</span></div>
  <div class="tab-row" role="tablist" aria-label="Lesson notebook">${tabs.map(([key,name])=>`<button role="tab" id="tab-${key}" aria-controls="tabPanel" aria-selected="${tab===key}" tabindex="${tab===key?0:-1}" data-tab="${key}">${name}</button>`).join("")}</div>
  <div id="tabPanel" role="tabpanel" aria-labelledby="tab-${tab}"></div></section>
+ <section class="section lesson-check"><div class="section-head"><h2>End-of-lesson interview check</h2></div>
+ <p class="section-lead">Explain the concept in your own words first. Then answer aloud and reveal each explanation.</p>
+ <div class="qa-list">${l.questions.map(([q,a],i)=>`<details class="qa-card"><summary>${number(i+1)} · ${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</div>
+ <div class="foundation-tip"><strong>Teach it back</strong><br>Draw the example from the beginning of this lesson. Explain each term and what could go wrong. Revisit the lesson if you cannot explain a step.</div></section>
  <section class="section">${sourceBox([l.source,"role"])}</section>
  <div class="footer-actions"><button class="secondary" id="complete">${done.has(index)?"✓ Completed · Undo":"Mark complete"}</button><button class="primary" id="nextLesson">${index===total-1?"Role overview":"Next lesson"} →</button></div>`;
  $("below").querySelectorAll("[data-tab]").forEach(b=>{
@@ -325,13 +343,18 @@ function notesMarkdown(){
  modules.forEach(m=>{
   out+="## "+m.title+"\n\n";
   m.lessons.forEach(l=>{
-   n++;out+="### "+number(n)+" · "+l.title+"\n\n"+l.summary+"\n\n#### Visual walkthrough\n\n";
+   n++;out+="### "+number(n)+" · "+l.title+"\n\n"+l.summary+"\n\n";
+   const f=foundations[l.title];
+   out+="#### Start from the basics\n\n"+f.intro+"\n\n";
+   out+=f.terms.map(([t,d])=>"**"+t+"** — "+d).join("\n\n")+"\n\n";
+   out+="**Follow a simple example**\n\n"+f.example.map((d,i)=>(i+1)+". "+d).join("\n")+"\n\n**Watch for this** — "+f.trap+"\n\n";
+   out+="#### Visual walkthrough\n\n";
    l.steps.forEach(([t,d,c],i)=>{out+=(i+1)+". **"+t+"** — "+d+" Study cue — "+c+"\n"});
    out+="\n#### Study notes\n\n"+l.notes.map(([t,d])=>"**"+t+"**\n\n"+d).join("\n\n");
    if(deepNotes[l.title])out+="\n\n#### Deeper understanding\n\n"+deepNotes[l.title].map(([t,d])=>"**"+t+"**\n\n"+d).join("\n\n");
    out+="\n\n#### Worked example\n\n"+(worked[l.title]||[]).map((v,i)=>(i+1)+". "+v).join("\n");
    out+="\n\n#### Code example\n\n"+fence+"\n"+l.code+"\n"+fence;
-   out+="\n\n#### Interview questions\n\n"+l.questions.map(([q,a])=>"**"+q+"**\n\n"+a).join("\n\n");
+   out+="\n\n#### End-of-lesson rapid-fire questions\n\n"+l.questions.map(([q,a])=>"**"+q+"**\n\n"+a).join("\n\n");
    out+="\n\n#### Practice\n\n"+l.lab+"\n\nRF connection — "+rfBridges[modules.indexOf(m)]+"\n\nReference — "+references[l.source].name+" "+references[l.source].url+"\n\n";
   });
  });
@@ -352,7 +375,7 @@ function open(i,hash=true){
  $("sceneTitle").textContent=i<0?"Validation workflow":l.title+" walkthrough";
  $("sceneHint").textContent=i<0?"Role preparation": "Conceptual model";
  $("search").value="";
- nav();renderStep();if(i<0)overviewBelow();else lessonBelow();
+ nav();renderFoundation(i);renderStep();if(i<0)overviewBelow();else lessonBelow();
  if(hash){const h=i<0?"#/guide":"#/lesson/"+(i+1);if(location.hash!==h)history.pushState(null,"",h);}
  window.scrollTo({top:0,behavior:"instant"});
 }

@@ -8,15 +8,15 @@ The course covers C/C++, operating systems, Linux drivers, PC and GPU architectu
 
 Open [systems-study-lab.html](systems-study-lab.html) in a browser. No installation or account is required.
 
-The interactive course contains 30 lessons and 120 animated steps. Each lesson includes study notes, worked examples, code, interview questions and a practice task. Progress is stored in the current browser.
+The interactive course contains 34 lessons and 136 animated steps. Each lesson starts with plain-language explanations, a glossary and a simple worked example. Follow the animated walkthrough, study the detailed notes and code, then answer the end-of-lesson interview questions and try the practice task. Progress is stored in the current browser.
 
-Read the complete [study notes](systems-study-notes.md) in Markdown. Start with Role overview for the suggested five-week plan.
+Read the complete [study notes](systems-study-notes.md) in Markdown. Start with Role overview and select **How a computer runs a program**. The first four lessons introduce CPU execution, bits and hexadecimal, RAM and addresses, and OS privilege. Continue through C/C++, operating systems, architecture, drivers, validation and debugging in sidebar order. Take as long as you need on each lesson. The full notes follow the same sequence.
 
 ## Rapid-fire interview preparation
 
 Open **Rapid-fire interview bank** in the course sidebar. It contains 222 original questions with short answers and follow-up traps across memory, CPU caches, OS, concurrency, C/C++, kernel drivers, PCIe/DMA, GPU architecture, validation and debugging.
 
-Filter by topic or search, reveal answers after speaking aloud, and mark mastered questions. The 90-second mock samples up to ten questions from the current filter and records a self-assessment. Progress stays in the browser.
+Use the separate bank after studying the relevant lessons. Filter by topic or search, reveal answers after speaking aloud, and mark mastered questions. The 90-second mock samples up to ten questions from the current filter and records a self-assessment. Progress stays in the browser.
 
 Read [rapid-fire-notes.md](rapid-fire-notes.md) for the printable text version. The full study notes also include the bank.
 
@@ -32,7 +32,7 @@ From the project directory, run
 python3 -m http.server 8000
 ```
 
-Open http://localhost:8000. The editable interface uses `index.html`, `styles.css`, `course.js` and `app.js`.
+Open http://localhost:8000. The editable interface uses `index.html`, `styles.css`, `course.js`, `foundations.js` and `app.js`.
 
 ## Build and test
 
@@ -43,7 +43,7 @@ node build.js
 node tests/smoke.cjs
 ```
 
-The build generates the standalone HTML and Markdown notes. Edit `course.js` for lesson content and `app.js` for the player and diagrams.
+The build generates the standalone HTML and Markdown notes. Edit `foundations.js` for beginner explanations and the computer basics primer, `course.js` for detailed lesson content, and `app.js` for the player and diagrams.
 
 ## Runnable stress harness
 
@@ -64,6 +64,7 @@ The injected run intentionally fails with exit status 1. The build synchronizes 
 | `systems-study-lab.html` | Self-contained offline course |
 | `systems-study-notes.md` | Complete readable notes |
 | `index.html`, `styles.css` | Editable interface |
+| `foundations.js` | Beginner explanations, glossary and introductory lessons |
 | `course.js` | Lessons, references and worked examples |
 | `rapid.js`, `rapid-ui.js` | Rapid-fire questions and practice interface |
 | `rapid-fire-notes.md` | Printable rapid-fire bank |

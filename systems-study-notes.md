@@ -14,11 +14,339 @@ The posting emphasizes C/C++, OS fundamentals, PC architecture, debugging, stres
 - **Week 4 · Drivers and validation** — Interrupts, lifecycle, stress workloads, memory patterns and diagnostics. Build a mock test harness.
 - **Week 5 · Debugging and rehearsal** — Profile a controlled experiment, write an incident report and complete a mock interview.
 
+## Start here · computer basics
+
+### 01 · How a computer runs a program
+
+Compiled instructions are stored in a binary file.
+
+#### Start from the basics
+
+A program is a file containing instructions and data. When you run it, the OS creates an execution environment and the CPU executes instructions.
+
+**Program** — A stored set of instructions.
+
+**CPU** — The processor that executes machine instructions.
+
+**Register** — Small CPU storage for immediate values and state.
+
+**Follow a simple example**
+
+1. Write a small C program and compile it into a binary.
+2. Start the binary. The OS maps its code and data and schedules a thread.
+3. The CPU executes instructions and requests kernel services for I/O.
+
+**Watch for this** — A source file and an executing process are different things.
+
+#### Visual walkthrough
+
+1. **Program file** — Compiled instructions are stored in a binary file. Study cue — Explain this step in your own words before advancing.
+2. **Memory** — The operating system maps program code and data into a process address space. Study cue — Explain this step in your own words before advancing.
+3. **Execution** — The CPU fetches and executes instructions, using registers for immediate values. Study cue — Explain this step in your own words before advancing.
+4. **I/O** — The program requests operating-system services when it needs files or devices. Study cue — Explain this step in your own words before advancing.
+
+#### Study notes
+
+**Program file**
+
+Compiled instructions are stored in a binary file.
+
+**Memory**
+
+The operating system maps program code and data into a process address space.
+
+**Execution**
+
+The CPU fetches and executes instructions, using registers for immediate values.
+
+**I/O**
+
+The program requests operating-system services when it needs files or devices.
+
+#### Worked example
+
+1. Write a small C program and compile it into a binary.
+2. Start the binary. The OS maps its code and data and schedules a thread.
+3. The CPU executes instructions and requests kernel services for I/O.
+
+#### Code example
+
+```
+/* Conceptual walkthrough. Use the diagram and practice task to trace the system. */
+```
+
+#### End-of-lesson rapid-fire questions
+
+**Does the CPU execute a source file directly?**
+
+Usually a C/C++ compiler produces machine code first. The CPU executes machine instructions.
+
+**What is a CPU register?**
+
+A small storage location in the CPU used for values or execution state.
+
+#### Practice
+
+Trace a program that reads a sample, adds one and prints the result.
+
+RF connection — Use an RF application as a familiar example. Draw the path from the application through the OS to the device.
+
+Reference — C++ reference · language and library https://en.cppreference.com/
+
+### 02 · Bits, bytes & hexadecimal
+
+A bit has two possible values, 0 and 1.
+
+#### Start from the basics
+
+Binary uses two digits. A byte has eight bits, and hexadecimal gives a compact way to write groups of four bits.
+
+**Bit** — A single 0 or 1.
+
+**Byte** — Eight bits.
+
+**Hexadecimal** — Base 16, using 0–9 and A–F.
+
+**Follow a simple example**
+
+1. Split 0x2A into 2 and A. A represents decimal 10.
+2. Calculate 2 × 16 + 10 = 42.
+3. Expand each digit to four bits to get 0010 1010.
+
+**Watch for this** — 0x10 means sixteen in decimal. The prefix 0x indicates hexadecimal.
+
+#### Visual walkthrough
+
+1. **Bit** — A bit has two possible values, 0 and 1. Study cue — Explain this step in your own words before advancing.
+2. **Byte** — A byte contains eight bits and can represent 256 distinct patterns. Study cue — Explain this step in your own words before advancing.
+3. **Hexadecimal** — Hex uses digits 0–9 and A–F. One hex digit represents four bits. Study cue — Explain this step in your own words before advancing.
+4. **Units** — One KiB is 1024 bytes. Keep units explicit when calculating sizes. Study cue — Explain this step in your own words before advancing.
+
+#### Study notes
+
+**Bit**
+
+A bit has two possible values, 0 and 1.
+
+**Byte**
+
+A byte contains eight bits and can represent 256 distinct patterns.
+
+**Hexadecimal**
+
+Hex uses digits 0–9 and A–F. One hex digit represents four bits.
+
+**Units**
+
+One KiB is 1024 bytes. Keep units explicit when calculating sizes.
+
+#### Worked example
+
+1. Split 0x2A into 2 and A. A represents decimal 10.
+2. Calculate 2 × 16 + 10 = 42.
+3. Expand each digit to four bits to get 0010 1010.
+
+#### Code example
+
+```
+/* Conceptual walkthrough. Use the diagram and practice task to trace the system. */
+```
+
+#### End-of-lesson rapid-fire questions
+
+**What is 0x10 in decimal?**
+
+16. The left hex digit represents one group of 16.
+
+**How many bytes are in 4 KiB?**
+
+4096 bytes, because 4 × 1024 = 4096.
+
+#### Practice
+
+Convert 0x2A to binary and decimal. Check that it is 00101010 and 42.
+
+RF connection — Use an RF application as a familiar example. Draw the path from the application through the OS to the device.
+
+Reference — C++ reference · language and library https://en.cppreference.com/
+
+### 03 · RAM, storage & addresses
+
+An SSD or disk retains files when power is off.
+
+#### Start from the basics
+
+RAM holds working data. Persistent storage keeps files across power cycles. An address identifies a location in an address space.
+
+**RAM** — Working physical memory.
+
+**Storage** — Persistent files on a device such as an SSD.
+
+**Address** — A location identifier, often virtual in an application.
+
+**Follow a simple example**
+
+1. An RF capture file exists on persistent storage.
+2. The application requests a read. The OS may use cached data or fetch it from storage.
+3. The application reads the returned bytes through its virtual address space.
+
+**Watch for this** — Virtual addresses do not directly identify physical RAM locations.
+
+#### Visual walkthrough
+
+1. **Storage** — An SSD or disk retains files when power is off. Study cue — Explain this step in your own words before advancing.
+2. **RAM** — System RAM holds currently used data and code. Its contents are usually lost when power is off. Study cue — Explain this step in your own words before advancing.
+3. **Address** — An address identifies a location in an address space. Programs usually use virtual addresses. Study cue — Explain this step in your own words before advancing.
+4. **Transfer** — The OS and hardware arrange mappings so the CPU can access permitted data. Study cue — Explain this step in your own words before advancing.
+
+#### Study notes
+
+**Storage**
+
+An SSD or disk retains files when power is off.
+
+**RAM**
+
+System RAM holds currently used data and code. Its contents are usually lost when power is off.
+
+**Address**
+
+An address identifies a location in an address space. Programs usually use virtual addresses.
+
+**Transfer**
+
+The OS and hardware arrange mappings so the CPU can access permitted data.
+
+#### Worked example
+
+1. An RF capture file exists on persistent storage.
+2. The application requests a read. The OS may use cached data or fetch it from storage.
+3. The application reads the returned bytes through its virtual address space.
+
+#### Code example
+
+```
+/* Conceptual walkthrough. Use the diagram and practice task to trace the system. */
+```
+
+#### End-of-lesson rapid-fire questions
+
+**Is RAM the same as an SSD?**
+
+No. RAM is working memory; an SSD provides persistent storage. The OS can move or load data between them.
+
+**Is an address the data itself?**
+
+No. An address identifies a location. Reading that location obtains data.
+
+#### Practice
+
+Draw where an RF capture file lives before and after an application reads it.
+
+RF connection — Use an RF application as a familiar example. Draw the path from the application through the OS to the device.
+
+Reference — Linux · memory management concepts https://docs.kernel.org/admin-guide/mm/concepts.html
+
+### 04 · Operating systems & privilege
+
+Applications run with restricted privileges.
+
+#### Start from the basics
+
+The operating system manages shared hardware and resources. Applications request privileged operations through controlled interfaces.
+
+**User mode** — Restricted execution mode for applications.
+
+**Kernel** — Privileged core of the OS.
+
+**Driver** — Code that manages a device through OS interfaces.
+
+**Follow a simple example**
+
+1. An application calls read on an open device descriptor.
+2. The kernel checks the request and dispatches to the driver if appropriate.
+3. The driver returns data or waits for completion. The kernel returns a result to the application.
+
+**Watch for this** — Kernel entry does not necessarily cause a scheduler context switch.
+
+#### Visual walkthrough
+
+1. **User mode** — Applications run with restricted privileges. Study cue — Explain this step in your own words before advancing.
+2. **Kernel** — The OS kernel manages memory, scheduling and device access. Study cue — Explain this step in your own words before advancing.
+3. **System call** — A system call requests a controlled service from the kernel. Study cue — Explain this step in your own words before advancing.
+4. **Driver** — A driver implements device-specific operations within the OS interface. Study cue — Explain this step in your own words before advancing.
+
+#### Study notes
+
+**User mode**
+
+Applications run with restricted privileges.
+
+**Kernel**
+
+The OS kernel manages memory, scheduling and device access.
+
+**System call**
+
+A system call requests a controlled service from the kernel.
+
+**Driver**
+
+A driver implements device-specific operations within the OS interface.
+
+#### Worked example
+
+1. An application calls read on an open device descriptor.
+2. The kernel checks the request and dispatches to the driver if appropriate.
+3. The driver returns data or waits for completion. The kernel returns a result to the application.
+
+#### Code example
+
+```
+/* Conceptual walkthrough. Use the diagram and practice task to trace the system. */
+```
+
+#### End-of-lesson rapid-fire questions
+
+**Why can't an ordinary application freely access hardware registers?**
+
+The OS and hardware enforce privilege and mapping rules. Access must use an authorized interface.
+
+**Does a system call always change threads?**
+
+No. The same thread can enter the kernel and return to user mode.
+
+#### Practice
+
+Draw the path from an RF application request to a driver and back.
+
+RF connection — Use an RF application as a familiar example. Draw the path from the application through the OS to the device.
+
+Reference — Linux · system call reference https://man7.org/linux/man-pages/man2/syscalls.2.html
+
 ## C and low-level foundations
 
-### 01 · Pointers & object lifetime
+### 05 · Pointers & object lifetime
 
 Trace an address from allocation through ownership and release.
+
+#### Start from the basics
+
+A variable stores a value. A pointer stores an address where an object lives. The object must still exist when you use that address.
+
+**Address** — A location in the program's virtual address space.
+
+**Dereference** — Use *p to access the object that p points to.
+
+**Lifetime** — The period during which an object exists and may be used.
+
+**Follow a simple example**
+
+1. Imagine int x = 7; int *p = &x. The & operator obtains x's address.
+2. Reading *p gives 7. Writing *p = 9 changes x to 9.
+3. If x is a local variable and its function returns, its lifetime ends. A pointer saved elsewhere cannot safely access it.
+
+**Watch for this** — A non-null pointer can still be dangling. Ask who owns the object and when it is released.
 
 #### Visual walkthrough
 
@@ -63,7 +391,7 @@ int main(void) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Why is returning &local_variable unsafe?**
 
@@ -81,9 +409,27 @@ RF connection — Your RF build experience can help you trace compiler flags, li
 
 Reference — C++ reference · language and library https://en.cppreference.com/
 
-### 02 · Bits, registers & masks
+### 06 · Bits, registers & masks
 
 Decode a status word and reason about safe register updates.
+
+#### Start from the basics
+
+Computers represent values using bits, each either 0 or 1. A register can pack several status fields into one number.
+
+**Bit** — One binary digit.
+
+**Mask** — A value used to select particular bits.
+
+**Register** — A hardware location with a documented meaning and access rules.
+
+**Follow a simple example**
+
+1. Take status 0b1010 and number bits from the right, starting at 0.
+2. To test bit 1, AND with 0b0010. The result is 0b0010, which is nonzero.
+3. For ordinary memory, OR with a mask to set a bit. For hardware registers, first check the device specification.
+
+**Watch for this** — Writing back a hardware status word can clear other bits when the register uses write-one-to-clear semantics.
 
 #### Visual walkthrough
 
@@ -126,7 +472,7 @@ int main(void) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **How do you clear bit 3 in a normal integer?**
 
@@ -144,9 +490,27 @@ RF connection — Your RF build experience can help you trace compiler flags, li
 
 Reference — Linux · device I/O accessors https://docs.kernel.org/driver-api/device-io.html
 
-### 03 · Data structures & complexity
+### 07 · Data structures & complexity
 
 Choose a queue or lookup structure based on access patterns.
+
+#### Start from the basics
+
+A data structure organizes values. Complexity describes how the work grows as the number of values grows.
+
+**Queue** — A first-in, first-out collection.
+
+**O(1)** — Work stays bounded as input size grows.
+
+**Ring buffer** — A fixed array whose positions wrap around.
+
+**Follow a simple example**
+
+1. Use four slots with head and tail initially at 0. Reserve one slot to distinguish full from empty.
+2. Insert three requests, advancing head each time. The next head would equal tail, so the ring is full.
+3. Remove one request by advancing tail. A new request can now be inserted.
+
+**Watch for this** — A bounded queue needs a defined full policy. A concurrent queue also needs synchronization.
 
 #### Visual walkthrough
 
@@ -194,7 +558,7 @@ int main(void) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Why leave one slot empty?**
 
@@ -212,9 +576,27 @@ RF connection — Your RF build experience can help you trace compiler flags, li
 
 Reference — C++ reference · language and library https://en.cppreference.com/
 
-### 04 · Build, link & debug symbols
+### 08 · Build, link & debug symbols
 
 Follow C source through compilation, linking and loading.
+
+#### Start from the basics
+
+A build turns source files into a runnable binary. Compilation and linking solve different parts of that job.
+
+**Object file** — Compiled code and metadata, often with unresolved references.
+
+**Linker** — Combines objects and resolves symbol references.
+
+**Debug symbols** — Metadata that relates machine code to source and types.
+
+**Follow a simple example**
+
+1. Put a declaration of twice() in main.c and its definition in math.c.
+2. Compile both files into main.o and math.o. Each compilation can succeed independently.
+3. Link both objects. Leaving out math.o can produce an undefined-reference error.
+
+**Watch for this** — A header declaration tells the compiler a function's interface. It does not provide its implementation.
 
 #### Visual walkthrough
 
@@ -254,7 +636,7 @@ int main(void) { printf("%d\n", twice(7)); }
 /* Build commands are shown in the lab. */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What causes an undefined reference?**
 
@@ -272,9 +654,27 @@ RF connection — Your RF build experience can help you trace compiler flags, li
 
 Reference — Linux · building external modules https://docs.kernel.org/kbuild/modules.html
 
-### 05 · Algorithms for validation
+### 09 · Algorithms for validation
 
 Select efficient algorithms and explain their complexity and edge cases.
+
+#### Start from the basics
+
+A validation algorithm generates or checks data so you can tell whether a device behaved correctly. Begin with a clear expected result.
+
+**Oracle** — An independent way to determine the expected result.
+
+**Seed** — A starting value that makes a pseudorandom run reproducible.
+
+**Boundary case** — An input near a limit, such as zero or the largest supported size.
+
+**Follow a simple example**
+
+1. Suppose a device doubles each input. Start with [0, 1, 5].
+2. Compute the CPU reference [0, 2, 10], run the device and compare each element.
+3. If element 2 differs, record the seed, index, input, expected and actual values.
+
+**Watch for this** — A test that uses the same faulty implementation for both paths can miss a bug.
 
 #### Visual walkthrough
 
@@ -320,7 +720,7 @@ size_t find(const int *a, size_t n, int x) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **When is binary search worthwhile?**
 
@@ -338,9 +738,27 @@ RF connection — Your RF build experience can help you trace compiler flags, li
 
 Reference — C++ · standard algorithms https://en.cppreference.com/w/cpp/algorithm
 
-### 06 · C++ RAII & ownership
+### 10 · C++ RAII & ownership
 
 Use scoped resource ownership to make low-level error paths reliable.
+
+#### Start from the basics
+
+C++ objects can manage resources such as memory and file handles. RAII ties resource cleanup to an object's lifetime.
+
+**RAII** — Resource acquisition is initialization, a pattern that binds cleanup to destruction.
+
+**Owner** — The object responsible for releasing a resource.
+
+**unique_ptr** — A smart pointer with exclusive ownership.
+
+**Follow a simple example**
+
+1. Create a unique_ptr owning a buffer inside a function.
+2. Pass a reference to a helper that reads the buffer while the owner is alive.
+3. When the owner leaves scope, its destructor releases the buffer. Moving the unique_ptr transfers ownership.
+
+**Watch for this** — A borrowed raw pointer can outlive its owner. Moving ownership does not make every borrow safe.
 
 #### Visual walkthrough
 
@@ -385,7 +803,7 @@ int main() {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What does RAII solve on an early return?**
 
@@ -405,9 +823,27 @@ Reference — C++ reference · language and library https://en.cppreference.com/
 
 ## Operating systems
 
-### 07 · Processes, threads & syscalls
+### 11 · Processes, threads & syscalls
 
 Understand the user/kernel boundary and how a request reaches a driver.
+
+#### Start from the basics
+
+The operating system runs programs and controls access to hardware. A process has an address space, and its threads execute instructions.
+
+**Process** — An execution environment with an address space and resources.
+
+**Thread** — An execution path with its own registers and stack.
+
+**System call** — A controlled request to the kernel, such as read().
+
+**Follow a simple example**
+
+1. An RF application calls read() on a device file descriptor.
+2. The kernel checks the request and may dispatch it to a driver.
+3. The driver completes or waits for data. The kernel returns a byte count or error to the application.
+
+**Watch for this** — Entering the kernel does not necessarily switch to a different thread.
 
 #### Visual walkthrough
 
@@ -467,7 +903,7 @@ int main(void) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Is every syscall a context switch?**
 
@@ -485,9 +921,27 @@ RF connection — Think of an RF acquisition request crossing the application an
 
 Reference — Linux · system call reference https://man7.org/linux/man-pages/man2/syscalls.2.html
 
-### 08 · Scheduling & latency
+### 12 · Scheduling & latency
 
 Explain runnable tasks, blocking and timing under load.
+
+#### Start from the basics
+
+A CPU core can run a task at a time. The scheduler decides which runnable task gets CPU time.
+
+**Runnable** — Ready to run when a CPU is available.
+
+**Blocked** — Waiting for an event such as device completion.
+
+**Latency** — Elapsed time from a defined start to a defined finish.
+
+**Follow a simple example**
+
+1. A capture thread submits a request and blocks at time 0 ms.
+2. The device completes at 4 ms. The thread becomes runnable but waits until 6 ms to run.
+3. The observed wait is 6 ms, including 2 ms of scheduling delay after completion.
+
+**Watch for this** — A wakeup makes a task eligible to run. It does not guarantee immediate execution.
 
 #### Visual walkthrough
 
@@ -547,7 +1001,7 @@ int main(void) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Why can a 10 ms sleep last longer?**
 
@@ -565,9 +1019,29 @@ RF connection — Think of an RF acquisition request crossing the application an
 
 Reference — Linux · system call reference https://man7.org/linux/man-pages/man2/syscalls.2.html
 
-### 09 · Virtual memory & page faults
+### 13 · Virtual memory & page faults
 
 Translate virtual addresses and explain faults, isolation and memory pressure.
+
+#### Start from the basics
+
+Programs use virtual addresses. The CPU and operating system map those addresses to physical memory in RAM, with permissions for each mapping.
+
+**RAM** — Physical memory holding data currently stored in memory.
+
+**Page** — A fixed-size unit of virtual memory mapping, commonly 4 KiB.
+
+**Page table / TLB** — Page tables hold mappings. The TLB caches recent address translations.
+
+**Page fault** — An exception raised when an access needs OS handling or violates permissions.
+
+**Follow a simple example**
+
+1. With 4 KiB pages, the low 12 bits are the offset. Address 0x12345 has page number 0x12 and offset 0x345.
+2. Suppose the page table maps page 0x12 to physical frame 0xAB. The physical address becomes 0xAB345.
+3. If the page is not yet mapped, the OS may allocate it on first use. An invalid access may instead signal the process.
+
+**Watch for this** — A TLB miss can be resolved by a page-table walk. A page fault does not always require disk I/O.
 
 #### Visual walkthrough
 
@@ -626,7 +1100,7 @@ int main(void) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What is the difference between a TLB miss and a page fault?**
 
@@ -644,9 +1118,27 @@ RF connection — Think of an RF acquisition request crossing the application an
 
 Reference — Linux · memory management concepts https://docs.kernel.org/admin-guide/mm/concepts.html
 
-### 10 · Files, I/O & device interfaces
+### 14 · Files, I/O & device interfaces
 
 Connect file descriptors, buffering and asynchronous I/O to a diagnostic tool.
+
+#### Start from the basics
+
+An application can use a file descriptor to ask the kernel to perform I/O. A device file can connect those operations to a driver.
+
+**File descriptor** — A small integer identifying an open resource in a process.
+
+**Blocking I/O** — A call may wait until progress is possible.
+
+**ioctl** — A device-specific control operation using a defined command and argument.
+
+**Follow a simple example**
+
+1. Open a device file and receive descriptor 3.
+2. Call read(3, buffer, 16). The driver may wait for a sample or return available bytes.
+3. Check the returned count and errors, then close the descriptor when finished.
+
+**Watch for this** — A successful read can return fewer bytes than requested. Nonblocking behavior depends on the interface.
 
 #### Visual walkthrough
 
@@ -694,7 +1186,7 @@ ssize_t read_full(int fd, char *buf, size_t n) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What does EAGAIN mean?**
 
@@ -714,9 +1206,27 @@ Reference — Linux · system call reference https://man7.org/linux/man-pages/ma
 
 ## PC & GPU architecture
 
-### 11 · PC architecture & topology
+### 15 · PC architecture & topology
 
 Build a mental map of a modern host with CPU, memory and GPU endpoints.
+
+#### Start from the basics
+
+A PC connects CPU cores, memory and devices through a collection of interconnects. The route data takes affects latency and bandwidth.
+
+**CPU** — Runs general-purpose instructions.
+
+**Memory controller** — Manages access to system DRAM.
+
+**PCIe root complex** — Connects the host hierarchy to PCIe devices.
+
+**Follow a simple example**
+
+1. A CPU reads a buffer in host RAM through its memory subsystem.
+2. A discrete GPU may transfer that buffer over PCIe using a DMA engine.
+3. On a multi-socket system, a buffer on a remote NUMA node may add traffic and delay.
+
+**Watch for this** — Draw the path and identify the bottleneck before attributing all delay to the GPU.
 
 #### Visual walkthrough
 
@@ -769,7 +1279,7 @@ On a multi-socket host, remote NUMA placement can add traffic. Compare local and
 /* nvidia-smi topo -m   (NVIDIA system, if available) */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What is NUMA?**
 
@@ -787,9 +1297,27 @@ RF connection — Compare host-to-device transfers and latency in an RF instrume
 
 Reference — NVIDIA · open GPU kernel modules https://github.com/NVIDIA/open-gpu-kernel-modules
 
-### 12 · CPU caches & locality
+### 16 · CPU caches & locality
 
 Reason about cache lines, coherence, memory bandwidth and false sharing.
+
+#### Start from the basics
+
+A CPU cache stores copies of recently used memory in small lines. Nearby or repeated accesses can reuse those lines.
+
+**Cache line** — The unit commonly moved between cache levels, often 64 bytes.
+
+**Temporal locality** — Reusing the same data soon.
+
+**Spatial locality** — Accessing nearby data soon.
+
+**Follow a simple example**
+
+1. Assume a 64-byte cache line and 4-byte integers. One line holds 16 integers.
+2. A sequential scan can reuse the line for the next 15 values after the first load.
+3. Two cores writing separate counters on the same line can still exchange ownership repeatedly.
+
+**Watch for this** — False sharing can occur even when threads never write the same variable.
 
 #### Visual walkthrough
 
@@ -846,7 +1374,7 @@ double sum_rows(const double *a, size_t rows, size_t cols) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What is false sharing?**
 
@@ -864,9 +1392,27 @@ RF connection — Compare host-to-device transfers and latency in an RF instrume
 
 Reference — NVIDIA · open GPU kernel modules https://github.com/NVIDIA/open-gpu-kernel-modules
 
-### 13 · PCIe, BARs & MMIO
+### 17 · PCIe, BARs & MMIO
 
 Map the path from a host driver to a device register.
+
+#### Start from the basics
+
+PCIe connects devices to the host. A device can expose control registers through an address range that the driver maps with appropriate APIs.
+
+**BAR** — A PCI configuration register describing a device address resource.
+
+**MMIO** — Memory-mapped I/O accesses device registers through a mapped address range.
+
+**Doorbell** — A register or mechanism used to notify a device of new work.
+
+**Follow a simple example**
+
+1. The driver discovers a device's memory resource and maps it using platform APIs.
+2. It reads a documented status register using the required accessor and width.
+3. After preparing a descriptor with the required ordering, it rings a doorbell and waits with a timeout.
+
+**Watch for this** — MMIO is not ordinary RAM. Registers may have side effects and writes may be posted.
 
 #### Visual walkthrough
 
@@ -918,7 +1464,7 @@ When polling a status bit, use a bounded deadline and appropriate sleep or delay
 /* Replace the example BDF with your device address. */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What is a BAR?**
 
@@ -936,9 +1482,27 @@ RF connection — Compare host-to-device transfers and latency in an RF instrume
 
 Reference — Linux · PCI driver guide https://docs.kernel.org/PCI/pci.html
 
-### 14 · DMA & IOMMU
+### 18 · DMA & IOMMU
 
 Follow a buffer from CPU memory to device access and back.
+
+#### Start from the basics
+
+DMA lets a device transfer data to or from memory without the CPU copying each byte. The driver must establish a valid device mapping and manage ownership.
+
+**DMA address** — An address the device can use for a mapped buffer.
+
+**IOMMU** — A unit that translates and restricts device memory accesses where configured.
+
+**Mapping** — The API operation that prepares a buffer for device access.
+
+**Follow a simple example**
+
+1. Allocate a suitable buffer and map it for the correct transfer direction. Check mapping errors.
+2. Give the device the returned DMA address and follow required synchronization rules.
+3. After completion and after the device has stopped accessing the buffer, unmap and release it.
+
+**Watch for this** — A CPU virtual address cannot simply be handed to a device as a DMA address.
 
 #### Visual walkthrough
 
@@ -992,7 +1556,7 @@ if (dma_mapping_error(dev, dma)) return -EIO;
 dma_unmap_single(dev, dma, len, DMA_TO_DEVICE);
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Can a DMA address be cast from a CPU pointer?**
 
@@ -1010,9 +1574,27 @@ RF connection — Compare host-to-device transfers and latency in an RF instrume
 
 Reference — Linux · DMA mapping guide https://docs.kernel.org/core-api/dma-api-howto.html
 
-### 15 · GPU execution & memory
+### 19 · GPU execution & memory
 
 Understand the execution model behind compute stress workloads.
+
+#### Start from the basics
+
+A GPU executes many threads organized into groups. In CUDA, a kernel launch creates a grid of thread blocks that run on streaming multiprocessors.
+
+**Thread block** — A group of threads that can cooperate using shared memory.
+
+**Warp** — A group of 32 CUDA threads scheduled together on NVIDIA GPUs.
+
+**Device memory** — Memory accessible to GPU work, with its own access costs.
+
+**Follow a simple example**
+
+1. To process 257 elements with 256 threads per block, launch two blocks.
+2. Each thread computes i = blockIdx.x * blockDim.x + threadIdx.x. Only process when i < 257.
+3. Synchronize at the intended boundary and compare output against a CPU reference.
+
+**Watch for this** — A kernel launch is often asynchronous. Timing only the launch does not measure completed execution.
 
 #### Visual walkthrough
 
@@ -1068,7 +1650,7 @@ __global__ void add(const float *a, const float *b, float *c, int n) {
 /* Check cudaGetLastError and cudaDeviceSynchronize. */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What is a warp?**
 
@@ -1088,9 +1670,27 @@ Reference — NVIDIA · CUDA programming guide https://docs.nvidia.com/cuda/cuda
 
 ## Concurrency & Linux drivers
 
-### 16 · Race conditions & atomics
+### 20 · Race conditions & atomics
 
 Watch two workers lose an update and repair the shared counter.
+
+#### Start from the basics
+
+A race occurs when the outcome depends on how operations interleave. Shared data needs a synchronization rule.
+
+**Shared state** — Data accessed by multiple threads.
+
+**Atomic operation** — An indivisible operation on an atomic object under the language model.
+
+**Data race** — Conflicting unsynchronized accesses, at least one a write, under the applicable memory model.
+
+**Follow a simple example**
+
+1. Imagine two workers each increment a counter initially equal to 5.
+2. Both might read 5 and compute 6 before either writes, losing an update in this illustrative interleaving.
+3. Use an atomic fetch-add for an independent counter. In C++, an actual unsynchronized non-atomic data race is undefined behavior.
+
+**Watch for this** — An atomic counter does not automatically protect a related queue or multi-field invariant.
 
 #### Visual walkthrough
 
@@ -1148,7 +1748,7 @@ int main() {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Is volatile an atomic synchronization mechanism?**
 
@@ -1166,9 +1766,27 @@ RF connection — Use a familiar RF driver request or interrupt as a starting po
 
 Reference — C++ · atomic memory ordering https://en.cppreference.com/w/cpp/atomic/memory_order
 
-### 17 · Condition variables & queues
+### 21 · Condition variables & queues
 
 Understand how a worker sleeps until a request arrives and avoids missed wakeups.
+
+#### Start from the basics
+
+A worker can sleep until a queue has work. A condition variable helps coordinate waiting with changes to shared state.
+
+**Mutex** — A lock that protects a critical section.
+
+**Predicate** — The condition being tested, such as queue is not empty.
+
+**Notification** — A signal that waiting threads should recheck the predicate.
+
+**Follow a simple example**
+
+1. The worker locks the mutex and checks whether the queue is empty.
+2. If empty, it waits, atomically releasing the mutex while waiting.
+3. The producer locks the mutex, adds work and notifies. The worker reacquires the mutex and rechecks the predicate before taking work.
+
+**Watch for this** — Wakeups can be spurious or another worker may take the item. Always recheck the predicate.
 
 #### Visual walkthrough
 
@@ -1218,7 +1836,7 @@ int main() {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Why use a predicate with wait?**
 
@@ -1236,9 +1854,27 @@ RF connection — Use a familiar RF driver request or interrupt as a starting po
 
 Reference — C++ · atomic memory ordering https://en.cppreference.com/w/cpp/atomic/memory_order
 
-### 18 · Locks, deadlocks & context
+### 22 · Locks, deadlocks & context
 
 Select a synchronization primitive from the execution context and invariant.
+
+#### Start from the basics
+
+Locks coordinate access to shared resources. A deadlock can occur when tasks each wait for a resource held by another.
+
+**Critical section** — Code that accesses state under a synchronization rule.
+
+**Deadlock** — A cycle of waiting that prevents progress.
+
+**Context** — The execution environment that determines whether sleeping is allowed.
+
+**Follow a simple example**
+
+1. Task A holds lock 1 and waits for lock 2. Task B holds lock 2 and waits for lock 1.
+2. Neither can proceed because each needs the other's lock.
+3. Define a consistent order for acquiring both locks and keep critical sections bounded.
+
+**Watch for this** — Kernel lock choices depend on context. Sleeping while holding a spinlock is generally invalid.
 
 #### Visual walkthrough
 
@@ -1279,7 +1915,7 @@ void update(Pair &p) {
 /* C++17 scoped_lock uses deadlock-avoidance locking. */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Why can't a hard IRQ handler take a sleeping mutex?**
 
@@ -1297,9 +1933,27 @@ RF connection — Use a familiar RF driver request or interrupt as a starting po
 
 Reference — Linux · locking guide https://docs.kernel.org/kernel-hacking/locking.html
 
-### 19 · Memory ordering & publication
+### 23 · Memory ordering & publication
 
 Understand why a ready flag must publish the data it protects.
+
+#### Start from the basics
+
+Threads can observe memory operations in ways that require explicit ordering. Publishing data means making it safe for another thread to read.
+
+**Release** — An operation that can publish earlier writes to a matching acquire.
+
+**Acquire** — An operation that can observe a release and establish synchronization.
+
+**Happens-before** — An ordering relation used to reason about safe access.
+
+**Follow a simple example**
+
+1. A producer writes a payload, then stores true to an atomic ready flag with release ordering.
+2. A consumer loads ready with acquire ordering and observes that release.
+3. The earlier payload writes are visible through the synchronization relation, assuming valid lifetime and no conflicting accesses.
+
+**Watch for this** — Relaxed atomics do not publish unrelated plain data. Device ordering needs the relevant DMA or MMIO APIs.
 
 #### Visual walkthrough
 
@@ -1359,7 +2013,7 @@ int main() {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What does acquire/release guarantee here?**
 
@@ -1377,9 +2031,27 @@ RF connection — Use a familiar RF driver request or interrupt as a starting po
 
 Reference — Linux · memory barriers https://docs.kernel.org/core-api/wrappers/memory-barriers.html
 
-### 20 · Interrupts & deferred work
+### 24 · Interrupts & deferred work
 
 Follow a device event through an interrupt handler and a sleepable worker.
+
+#### Start from the basics
+
+A device can notify the CPU through an interrupt. The handler performs urgent work and may schedule the rest for a context that can sleep.
+
+**Interrupt** — A notification that invokes an interrupt handler.
+
+**Hard IRQ** — A context with restrictions on blocking and sleeping.
+
+**Deferred work** — Work scheduled for later execution, such as a workqueue job.
+
+**Follow a simple example**
+
+1. An RF device signals that a capture completed.
+2. The handler checks and acknowledges the documented interrupt source and records minimal state.
+3. A worker processes the completion and wakes the waiting application, with synchronization around shared state.
+
+**Watch for this** — Do not sleep in a hard interrupt handler. Teardown must also drain handlers and deferred work.
 
 #### Visual walkthrough
 
@@ -1436,7 +2108,7 @@ irqreturn_t handler(int irq, void *data) {
 /* Teardown must synchronize IRQs and cancel work safely. */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Can a hard IRQ handler block on I/O?**
 
@@ -1454,9 +2126,27 @@ RF connection — Use a familiar RF driver request or interrupt as a starting po
 
 Reference — Linux · generic IRQ handling https://docs.kernel.org/core-api/genericirq.html
 
-### 21 · Driver lifecycle & ioctl design
+### 25 · Driver lifecycle & ioctl design
 
 Connect your RF driver experience to robust probe, submit, cancel and removal paths.
+
+#### Start from the basics
+
+A driver manages a device from discovery to removal. Its user interface must define how requests are validated and completed.
+
+**Probe** — The driver initialization path when a device matches.
+
+**ioctl ABI** — The command and data layout shared with user space.
+
+**Teardown** — The ordered process of stopping work and releasing resources.
+
+**Follow a simple example**
+
+1. At probe, acquire resources and initialize device state, handling partial failures.
+2. For a control request, validate command, sizes, permissions and user-memory access.
+3. At removal, prevent new work, quiesce the device and drain outstanding users before releasing resources.
+
+**Watch for this** — An open file or pending request may outlive device removal. Define reference and error handling.
 
 #### Visual walkthrough
 
@@ -1499,7 +2189,7 @@ struct request_v1 {
 /* Validate size, flags, ranges and overflow in the driver. */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What is the difference between remove and close?**
 
@@ -1517,9 +2207,27 @@ RF connection — Use a familiar RF driver request or interrupt as a starting po
 
 Reference — Linux · PCI driver guide https://docs.kernel.org/PCI/pci.html
 
-### 22 · Kernel allocation & sleep context
+### 26 · Kernel allocation & sleep context
 
 Choose allocation and cleanup strategies that match Linux execution context.
+
+#### Start from the basics
+
+Kernel code allocates memory under different execution constraints. Some allocation paths may sleep while reclaiming memory.
+
+**GFP_KERNEL** — A common allocation flag for contexts where sleeping is allowed.
+
+**GFP_ATOMIC** — A flag used when sleeping is not allowed, with limited reserves and possible failure.
+
+**Reclaim** — The kernel's effort to recover memory for reuse.
+
+**Follow a simple example**
+
+1. A normal driver worker needs a small request structure and can sleep.
+2. It may use an appropriate sleepable allocation and check for failure.
+3. A hard IRQ cannot use a sleepable allocation. Prefer preallocation or a suitable non-sleeping design.
+
+**Watch for this** — Allocation flags do not guarantee success. Check context and failure paths.
 
 #### Visual walkthrough
 
@@ -1560,7 +2268,7 @@ if (!p) return -ENOMEM;
 kfree(p);
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Why can GFP_KERNEL be wrong in an IRQ handler?**
 
@@ -1580,9 +2288,27 @@ Reference — Linux · memory management concepts https://docs.kernel.org/admin-
 
 ## Stress & hardware validation
 
-### 23 · Design a stress workload
+### 27 · Design a stress workload
 
 Turn a hardware feature into a measurable, bounded validation experiment.
+
+#### Start from the basics
+
+A stress workload repeatedly exercises a system under controlled pressure. A useful test defines what correctness means and when to stop.
+
+**Workload** — The sequence of operations and inputs sent to the system.
+
+**Oracle** — An independent expected-result check.
+
+**Timeout** — A bound after which the test records failure or an inconclusive result and recovers.
+
+**Follow a simple example**
+
+1. Choose a buffer size, data pattern, duration and number of workers.
+2. Run bounded transfers and verify each result against an independent reference.
+3. On mismatch, capture the seed and configuration, stop safely and report the first failure.
+
+**Watch for this** — High utilization alone does not demonstrate correctness or complete coverage.
 
 #### Visual walkthrough
 
@@ -1700,7 +2426,7 @@ int main(int argc, char** argv) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **How do you know a stress test passed correctly?**
 
@@ -1718,9 +2444,27 @@ RF connection — Translate RF validation habits into bounded GPU workloads, ind
 
 Reference — NVIDIA · Compute Sanitizer https://docs.nvidia.com/compute-sanitizer/ComputeSanitizer/
 
-### 24 · Memory validation patterns
+### 28 · Memory validation patterns
 
 Use patterns and boundary cases to detect and localize memory errors.
+
+#### Start from the basics
+
+Memory tests write known values and read them back. Different patterns can expose different classes of errors.
+
+**All zeros / ones** — Patterns that set every tested bit to the same value.
+
+**Alternating pattern** — Values such as 0xAA and 0x55 alternate adjacent bits.
+
+**Address pattern** — A value derived from the location helps detect addressing mistakes.
+
+**Follow a simple example**
+
+1. Write 0xAA to each byte in a test buffer, then read and compare.
+2. Repeat with 0x55 and an address-derived pattern using a documented access method.
+3. Record the first failing offset and expected and actual values. Repeat under controlled conditions.
+
+**Watch for this** — Caching and memory layout affect what hardware a test exercises. Use supported device test interfaces.
 
 #### Visual walkthrough
 
@@ -1768,7 +2512,7 @@ int main(void) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What might an address-derived pattern reveal?**
 
@@ -1786,9 +2530,27 @@ RF connection — Translate RF validation habits into bounded GPU workloads, ind
 
 Reference — NVIDIA · Compute Sanitizer https://docs.nvidia.com/compute-sanitizer/ComputeSanitizer/
 
-### 25 · Compute stress & numerical checks
+### 29 · Compute stress & numerical checks
 
 Design arithmetic tests that distinguish numerical tolerance from real errors.
+
+#### Start from the basics
+
+Compute tests compare calculations with a trusted reference. Floating-point rounding can make exact equality unsuitable.
+
+**Reference** — An independently computed expected result.
+
+**Absolute tolerance** — An allowed fixed difference.
+
+**Relative tolerance** — An allowed difference scaled to the magnitude of the reference.
+
+**Follow a simple example**
+
+1. Suppose the reference is 100.0 and the device returns 100.01.
+2. With absolute tolerance 0.001 and relative tolerance 0.0002, a rule using their maximum allows 0.02.
+3. The difference 0.01 passes that rule. Define separate handling for NaN, infinity and values near zero.
+
+**Watch for this** — Choose tolerances from the algorithm and precision requirements. A loose threshold can hide defects.
 
 #### Visual walkthrough
 
@@ -1829,7 +2591,7 @@ bool close_enough(double a, double b, double atol, double rtol) {
 /* NaNs fail; matching infinities pass. Use nonnegative tolerances. */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Why is exact equality risky for floating-point reductions?**
 
@@ -1847,9 +2609,27 @@ RF connection — Translate RF validation habits into bounded GPU workloads, ind
 
 Reference — NVIDIA · CUDA programming guide https://docs.nvidia.com/cuda/cuda-programming-guide/
 
-### 26 · Manufacturing diagnostics
+### 30 · Manufacturing diagnostics
 
 Translate a hardware feature into a safe diagnostic with clear pass/fail evidence.
+
+#### Start from the basics
+
+A manufacturing diagnostic checks whether a device meets defined conditions during production. Results need to be repeatable and traceable.
+
+**Capability** — A feature the device reports as supported.
+
+**Baseline** — A known reference configuration or result.
+
+**Traceability** — The ability to connect a result to a device, version and test run.
+
+**Follow a simple example**
+
+1. Read the device revision and supported features before selecting a test.
+2. Run a bounded check with a versioned interface and record measured results.
+3. Report pass, fail, unsupported or timeout with device identity and software versions.
+
+**Watch for this** — An unsupported feature is not a passing test. Preserve enough evidence to reproduce failures.
 
 #### Visual walkthrough
 
@@ -1907,7 +2687,7 @@ const char *name(enum verdict v) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **What should happen for an unsupported feature?**
 
@@ -1927,9 +2707,27 @@ Reference — NVIDIA · Compute Sanitizer https://docs.nvidia.com/compute-saniti
 
 ## Debugging & interview practice
 
-### 27 · Debugging a large codebase
+### 31 · Debugging a large codebase
 
 Build a repeatable investigation from symptom to root cause and regression test.
+
+#### Start from the basics
+
+Debugging means narrowing the gap between expected and observed behavior. Start with a reproducible symptom and collect evidence at each boundary.
+
+**Reproducer** — A small sequence that triggers the issue.
+
+**Hypothesis** — A testable explanation for the symptom.
+
+**Regression** — A change that introduces a previously absent problem.
+
+**Follow a simple example**
+
+1. A capture occasionally times out. Record versions, input and timestamps.
+2. Compare application submission, driver acceptance and device completion logs.
+3. If submission succeeds but completion is absent, test a specific device or interrupt hypothesis with a controlled experiment.
+
+**Watch for this** — A log line is evidence of an event, not proof of its root cause.
 
 #### Visual walkthrough
 
@@ -1982,7 +2780,7 @@ Write expected and observed behavior, versions, reproduction steps, logs and imp
 /* Git:   git bisect start; git bisect bad; git bisect good <rev> */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **How do you debug an intermittent hang?**
 
@@ -2000,9 +2798,27 @@ RF connection — Prepare a real National Instruments example with the symptom, 
 
 Reference — GDB · documentation https://sourceware.org/gdb/current/onlinedocs/gdb/
 
-### 28 · Profiling & performance
+### 32 · Profiling & performance
 
 Measure bottlenecks with controlled experiments and interpret the numbers.
+
+#### Start from the basics
+
+Profiling measures where time or resources go. Define a workload and metric before changing code.
+
+**Throughput** — Work completed per unit time.
+
+**Tail latency** — A high percentile of request latency, such as p99.
+
+**Bottleneck** — The resource or stage limiting the observed workload.
+
+**Follow a simple example**
+
+1. A test completes 1000 requests in 2 seconds, or 500 requests per second.
+2. Measure submission, device execution and completion separately across repeated runs.
+3. If the CPU submission stage is saturated, test batching and compare throughput and tail latency.
+
+**Watch for this** — Averages can hide slow requests. Control warm-up, input and system load when comparing runs.
 
 #### Visual walkthrough
 
@@ -2047,7 +2863,7 @@ int main(void) {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **Why use a monotonic clock?**
 
@@ -2065,9 +2881,27 @@ RF connection — Prepare a real National Instruments example with the symptom, 
 
 Reference — NVIDIA · Nsight Systems guide https://docs.nvidia.com/nsight-systems/UserGuide/index.html
 
-### 29 · Validation infrastructure & teamwork
+### 33 · Validation infrastructure & teamwork
 
 Design maintainable tools, test matrices and actionable communication.
+
+#### Start from the basics
+
+Validation infrastructure makes tests repeatable across machines and versions. Good reports help hardware, driver and software teams investigate together.
+
+**Test matrix** — A list of configurations and cases to cover.
+
+**Artifact** — A saved output such as a log, trace or configuration.
+
+**Reproducibility** — The ability to repeat a result with recorded conditions.
+
+**Follow a simple example**
+
+1. Define a matrix of device revisions, driver versions and input sizes.
+2. Run each case with a seed and save status, logs and timing under a run identifier.
+3. Share a failing case with expected behavior, actual behavior, impact and the next experiment.
+
+**Watch for this** — Separate test failures from infrastructure failures so the responsible team can act.
 
 #### Visual walkthrough
 
@@ -2114,7 +2948,7 @@ int main() {
 }
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **How would you test a harness without a GPU?**
 
@@ -2132,9 +2966,27 @@ RF connection — Prepare a real National Instruments example with the symptom, 
 
 Reference — NVIDIA · Compute Sanitizer https://docs.nvidia.com/compute-sanitizer/ComputeSanitizer/
 
-### 30 · Mock interview: GPU validation
+### 34 · Mock interview: GPU validation
 
 Practice a complete design discussion using the requirements in your job description.
+
+#### Start from the basics
+
+A system software interview may ask you to explain a design, its failure modes and how you would verify it. Practice building an answer from assumptions.
+
+**Requirement** — The behavior the proposed system must provide.
+
+**Failure mode** — A way the system can behave incorrectly.
+
+**Trade-off** — A benefit gained at the cost of another property.
+
+**Follow a simple example**
+
+1. Prompt yourself to design a test for a GPU vector operation. Clarify input sizes and precision.
+2. Describe input generation, device execution, synchronization and CPU reference comparison.
+3. Add boundary sizes, timeouts, reproducible seeds and a failure report. Explain the trade-off between coverage and runtime.
+
+**Watch for this** — State assumptions and ask clarifying questions. Avoid claiming that a synthetic practice prompt is an actual NVIDIA question.
 
 #### Visual walkthrough
 
@@ -2174,7 +3026,7 @@ Prepare a real example of debugging an intermittent RF issue. Describe evidence,
 /* 5. Minimize failures and add a regression test. */
 ```
 
-#### Interview questions
+#### End-of-lesson rapid-fire questions
 
 **A GPU test fails once in 10,000 runs. What next?**
 
