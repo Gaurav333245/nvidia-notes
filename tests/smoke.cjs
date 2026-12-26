@@ -16,6 +16,8 @@ const location={hash:""};
 const window={innerWidth:1200,matchMedia(){return {matches:false,addEventListener(){}}},addEventListener(){},scrollTo(){}};
 const ctx=vm.createContext({document,window,location,history:{pushState(a,b,h){location.hash=h}},localStorage:{getItem(){return null},setItem(){}},setInterval(){return 1},clearInterval(){},setTimeout(){return 1},clearTimeout(){},console});
 vm.runInContext(fs.readFileSync("course.js","utf8"),ctx);
+vm.runInContext(fs.readFileSync("rapid.js","utf8"),ctx);
+vm.runInContext(fs.readFileSync("rapid-ui.js","utf8"),ctx);
 vm.runInContext(fs.readFileSync("app.js","utf8"),ctx);
 const run=s=>vm.runInContext(s,ctx);
 assert.equal(get("title").textContent,"System Software Engineer");
@@ -43,3 +45,9 @@ assert.match(md,/Manufacturing diagnostics/);
 assert.match(md,/JR2030549/);
 assert.equal((md.match(/#### Worked example/g)||[]).length,30);
 console.log("Passed: 30 lessons, 120 walkthrough steps, references, notes export, progress and playback.");
+
+assert.equal(run("rapidBank.length"),222);
+assert.equal(run("new Set(rapidBank.map(x=>x.id)).size"),222);
+assert.equal(run("rapidBank.every(x=>x.q && x.a && x.follow && x.reply)"),true);
+assert.match(md,/Rapid-fire interview bank/);
+console.log("Passed: 222 rapid-fire questions and follow-ups.");
